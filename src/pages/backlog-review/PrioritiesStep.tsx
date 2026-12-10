@@ -7,8 +7,39 @@ import {List, ListItem} from '@astryxdesign/core/List';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {useToast} from '@astryxdesign/core/Toast';
+import {useContainerReveal} from '@astryxdesign/core/hooks';
 
-import {PRIORITIES} from './data';
+import {PRIORITIES, type Priority} from './data';
+
+// Remove shows only when the row is hovered or focused, so the list reads
+// calmly. Keyboard and touch users still see it (the hook handles both).
+function PriorityRow({
+  priority,
+  onRemove,
+}: {
+  priority: Priority;
+  onRemove: (id: string) => void;
+}) {
+  const {getContainerProps, getContentRevealProps} = useContainerReveal();
+  return (
+    <ListItem
+      {...getContainerProps({hoverDelay: 100})}
+      label={priority.name}
+      description={`${priority.source} · ${priority.issueCount} backlog issues · ${priority.aiNote}`}
+      endContent={
+        <span {...getContentRevealProps()}>
+          <Button
+            label={`Remove ${priority.name}`}
+            variant="ghost"
+            size="sm"
+            onClick={() => onRemove(priority.id)}>
+            Remove
+          </Button>
+        </span>
+      }
+    />
+  );
+}
 
 export function PrioritiesStep({
   removedIds,
@@ -54,19 +85,7 @@ export function PrioritiesStep({
 
       <List hasDividers>
         {current.map(p => (
-          <ListItem
-            key={p.id}
-            label={p.name}
-            description={`${p.source} · ${p.issueCount} backlog issues · ${p.aiNote}`}
-            endContent={
-              <Button
-                label="Remove"
-                variant="ghost"
-                size="sm"
-                onClick={() => onRemove(p.id)}
-              />
-            }
-          />
+          <PriorityRow key={p.id} priority={p} onRemove={onRemove} />
         ))}
       </List>
 
