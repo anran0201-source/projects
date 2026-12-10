@@ -810,6 +810,8 @@ export interface Candidate {
   points: number;
   why: string;
   isSuggested: boolean;
+  // True when the team never estimated it and the points are the AI's guess.
+  isAiEstimate?: boolean;
 }
 
 export const CANDIDATES: Candidate[] = [
@@ -822,4 +824,29 @@ export const CANDIDATES: Candidate[] = [
   {id: 'PAY-1444', title: 'Onboarding checklist for new merchants', project: 'Mobile onboarding', points: 5, why: 'Mobile onboarding project', isSuggested: false},
 ];
 
-export const CYCLE_CAPACITY = 24;
+// The next AI-ranked issues, shown when the PM asks for more.
+export const MORE_CANDIDATES: Candidate[] = [
+  {id: 'PAY-1368', title: 'Retry button on failed invoice emails', project: 'Self-serve invoicing', points: 2, why: '2 customer requests', isSuggested: false},
+  {id: 'PAY-1349', title: 'Payout status visible on mobile', project: 'Payments reliability', points: 3, why: 'Related to Q1 goal · support tickets', isSuggested: false},
+  {id: 'PAY-1423', title: 'Saved addresses in new checkout', project: 'Checkout redesign', points: 3, why: 'Redesign scope · nice to have', isSuggested: false},
+];
+
+// Other open backlog issues the PM can search for and add by hand.
+export const BACKLOG_ISSUES: Candidate[] = [
+  {id: 'PAY-1298', title: 'Apple Pay fails to launch in Safari', project: 'Checkout redesign', points: 3, why: '2 duplicates merged in review', isSuggested: false},
+  {id: 'PAY-1322', title: 'Support multiple payout bank accounts', project: 'No project', points: 8, why: 'Not linked to a current priority · 7 customer requests', isSuggested: false},
+  {id: 'PAY-1166', title: 'Duplicate charges on slow networks', project: 'Payments reliability', points: 5, why: 'Q1 goal', isSuggested: false},
+  {id: 'PAY-1240', title: 'Payout export uses US dates for EU merchants', project: 'Self-serve invoicing', points: 2, why: 'Customer bug', isSuggested: false},
+  {id: 'PAY-1187', title: 'Show friendly decline messages at checkout', project: 'Checkout redesign', points: 3, why: 'Redesign scope', isSuggested: false},
+  {id: 'PAY-1219', title: 'Accept gift cards at checkout', project: 'No project', points: 5, why: 'Not linked to a current priority · no estimate yet', isSuggested: false, isAiEstimate: true},
+  {id: 'PAY-1277', title: 'Slack alerts for unusually large payments', project: 'No project', points: 3, why: 'Not linked to a current priority · no estimate yet', isSuggested: false, isAiEstimate: true},
+  {id: 'PAY-1315', title: 'Partial refunds from the dashboard', project: 'Payments reliability', points: 5, why: 'Q1 goal · 4 customer requests', isSuggested: false},
+  {id: 'PAY-1403', title: 'Tax ID on invoice PDFs', project: 'Self-serve invoicing', points: 2, why: 'Planned project', isSuggested: false},
+  {id: 'PAY-1437', title: 'Load test the new checkout', project: 'Checkout redesign', points: 3, why: 'No estimate yet', isSuggested: false, isAiEstimate: true},
+];
+
+// Points the team finished in its last three cycles; capacity is the average.
+export const PAST_CYCLE_POINTS = [22, 26, 24];
+export const CYCLE_CAPACITY = Math.round(
+  PAST_CYCLE_POINTS.reduce((n, p) => n + p, 0) / PAST_CYCLE_POINTS.length,
+);

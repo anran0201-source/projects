@@ -103,6 +103,9 @@ function BacklogReviewPage() {
   // Only the PM's own changes to the shortlist are stored; every other
   // candidate follows the AI's suggestion, including issues kept in review.
   const [cyclePicks, setCyclePicks] = useState<Record<string, boolean>>({});
+  // Backlog issues the PM added to the shortlist by hand.
+  const [planAddedIds, setPlanAddedIds] = useState<string[]>([]);
+  const [isMoreShown, setIsMoreShown] = useState(false);
 
   const removedPriorities = PRIORITIES.filter(p =>
     removedPriorityIds.includes(p.id),
@@ -450,6 +453,12 @@ function BacklogReviewPage() {
               <PlanStep
                 keptSuggestions={kept}
                 reviewSummary={reviewSummary}
+                addedIds={planAddedIds}
+                onAdd={id => {
+                  setPlanAddedIds(prev => (prev.includes(id) ? prev : [...prev, id]));
+                }}
+                isMoreShown={isMoreShown}
+                onShowMore={() => setIsMoreShown(true)}
                 keepNotes={keepNotes}
                 removedPriorities={removedPriorities.map(p => p.name)}
                 cyclePicks={cyclePicks}
