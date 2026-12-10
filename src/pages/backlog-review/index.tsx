@@ -44,11 +44,14 @@ import {
 } from 'lucide-react';
 
 import {
-  CATEGORIES,
-  DONE_SUGGESTIONS,
+  LEAVES_BACKLOG,
   PRIORITIES,
+  SUGGESTIONS,
   TEAM,
-  type DoneSuggestion,
+  getCategories,
+  type Category,
+  type CategoryKey,
+  type Suggestion,
 } from './data';
 import {OverviewStep} from './OverviewStep';
 import {PrioritiesStep} from './PrioritiesStep';
@@ -56,7 +59,7 @@ import {ReviewList, ReviewInspector, KeepOpenDialog} from './ReviewStep';
 import {ApplyStep} from './ApplyStep';
 import {PlanStep} from './PlanStep';
 
-export type Decision = 'close' | 'keep';
+export type Decision = 'accept' | 'keep';
 
 export interface KeepNote {
   reason: string;
@@ -87,8 +90,9 @@ function BacklogReviewPage() {
   const [step, setStep] = useState(0);
   const [isIntroDismissed, setIsIntroDismissed] = useState(false);
   const [removedPriorityIds, setRemovedPriorityIds] = useState<string[]>([]);
-  const [suggestions, setSuggestions] =
-    useState<DoneSuggestion[]>(DONE_SUGGESTIONS);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>(SUGGESTIONS);
+  // Only the first category starts open; the PM opens the rest as they go.
+  const [openSections, setOpenSections] = useState<CategoryKey[]>(['done']);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [keepNotes, setKeepNotes] = useState<Record<string, KeepNote>>({});
   // No issue is open in the side panel until the PM clicks a row.
@@ -103,28 +107,18 @@ function BacklogReviewPage() {
   const removedPriorities = PRIORITIES.filter(p =>
     removedPriorityIds.includes(p.id),
   );
-  const closedIds = suggestions
-    .filter(s => decisions[s.id] === 'close')
-    .map(s => s.id);
-  const keptIds = suggestions
-    .filter(s => decisions[s.id] === 'keep')
-    .map(s => s.id);
-
   // Removing a priority moves its issues into "Not linked to current priorities".
-  const categories = useMemo(
+  const inPlay = useMemo(
     () =>
-      CATEGORIES.map(c =>
-        c.key === 'unlinked'
-          ? {
-              ...c,
-              count:
-                c.count +
-                removedPriorities.reduce((n, p) => n + p.issueCount, 0),
-            }
-          : c,
+      suggestions.filter(
+        s => !s.priorityId || removedPriorityIds.includes(s.priorityId),
       ),
-    [removedPriorities],
+    [suggestions, removedPriorityIds],
   );
+  const categories = useMemo(() => getCategories(inPlay), [inPlay]);
+  const accepted = inPlay.filter(s => decisions[s.id] === 'accept');
+  const kept = inPlay.filter(s => decisions[s.id] === 'keep');
+  const leftBacklog = accepted.filter(s => LEAVES_BACKLOG.includes(s.category));
 
   const decide = (id: string, decision: Decision | null) => {
     setDecisions(prev => {
@@ -138,17 +132,18 @@ function BacklogReviewPage() {
     });
   };
 
-  const closeMany = (ids: string[]) => {
+  const acceptMany = (category: Category, ids: string[]) => {
+    if (ids.length === 0) return;
     setDecisions(prev => {
       const next = {...prev};
       ids.forEach(id => {
-        next[id] = 'close';
+        next[id] = 'accept';
       });
       return next;
     });
     showToast({
-      body: `${ids.length} issue${ids.length === 1 ? '' : 's'} marked to close as done`,
-      uniqueID: 'bulk-close',
+      body: `${ids.length} issue${ids.length === 1 ? '' : 's'} marked "${category.pending}"`,
+      uniqueID: 'bulk-accept',
       endContent: (
         <Button
           label="Undo"
@@ -166,19 +161,20 @@ function BacklogReviewPage() {
     });
   };
 
-  // Keeping an issue open teaches the AI: similar open suggestions in the same
-  // project lose confidence and say why.
+  // Keeping a suggestion teaches the AI: similar open suggestions in the same
+  // category and project lose confidence and say why.
   const keepOpen = (id: string, keepNote: KeepNote, learning: string) => {
-    const kept = suggestions.find(s => s.id === id);
-    if (!kept) return;
+    const keptIssue = suggestions.find(s => s.id === id);
+    if (!keptIssue) return;
     decide(id, 'keep');
     setKeepNotes(prev => ({...prev, [id]: keepNote}));
-    const similar = suggestions
+    const similar = inPlay
       .filter(
         s =>
           s.id !== id &&
           !decisions[s.id] &&
-          s.project === kept.project &&
+          s.category === keptIssue.category &&
+          s.project === keptIssue.project &&
           !s.learnedNote,
       )
       .slice(0, 2)
@@ -189,7 +185,7 @@ function BacklogReviewPage() {
           ? {
               ...s,
               confidence: 'medium',
-              learnedNote: `You kept ${id} open (${keepNote.reason.toLowerCase()}). This one looks similar, so check it before closing.`,
+              learnedNote: `You kept ${id} (${keepNote.reason.toLowerCase()}). This one looks similar, so check it first.`,
             }
           : s,
       ),
@@ -228,7 +224,7 @@ function BacklogReviewPage() {
   const apply = () => {
     setIsApplied(true);
     showToast({
-      body: `${closedIds.length} issues closed${notifyReporters ? ' and reporters notified' : ''}`,
+      body: `${accepted.length} changes applied${notifyReporters ? ' and reporters notified' : ''}`,
       uniqueID: 'applied',
       endContent: (
         <Button
@@ -241,10 +237,37 @@ function BacklogReviewPage() {
     });
   };
 
-  const selected = suggestions.find(s => s.id === selectedId) ?? null;
-  const keepDialogIssue = suggestions.find(s => s.id === keepDialogId) ?? null;
-  const decidedCount = closedIds.length + keptIds.length;
-  const newBacklogSize = TEAM.backlogSize - (isApplied ? closedIds.length : 0);
+  const selected = inPlay.find(s => s.id === selectedId) ?? null;
+  const selectedCategory = categories.find(c => c.key === selected?.category);
+  const keepDialogIssue = inPlay.find(s => s.id === keepDialogId) ?? null;
+  const keepDialogCategory = categories.find(
+    c => c.key === keepDialogIssue?.category,
+  );
+  const decidedCount = accepted.length + kept.length;
+  const newBacklogSize = TEAM.backlogSize - (isApplied ? leftBacklog.length : 0);
+
+  // One line per action for the team summary, e.g. "3 merged".
+  const reviewSummary = [
+    ...categories
+      .map(c => ({
+        c,
+        n: accepted.filter(s => s.category === c.key).length,
+      }))
+      .filter(({n}) => n > 0)
+      .map(({c, n}) =>
+        c.key === 'clarify'
+          ? `${n} sent back to reporters with questions`
+          : `${n} ${c.applied.toLowerCase()}${c.key === 'done' ? ' as done' : c.key === 'obsolete' ? ' as obsolete' : ''}`,
+      ),
+    `${kept.length} kept with reasons`,
+  ].join(', ');
+
+  const openCategory = (key?: CategoryKey) => {
+    if (key) {
+      setOpenSections(prev => (prev.includes(key) ? prev : [...prev, key]));
+    }
+    setStep(1);
+  };
 
   const footer = (() => {
     switch (step) {
@@ -285,9 +308,9 @@ function BacklogReviewPage() {
           />
         ) : (
           <Button
-            label={`Apply ${closedIds.length} change${closedIds.length === 1 ? '' : 's'}`}
+            label={`Apply ${accepted.length} change${accepted.length === 1 ? '' : 's'}`}
             variant="primary"
-            isDisabled={closedIds.length === 0}
+            isDisabled={accepted.length === 0}
             onClick={apply}
           />
         );
@@ -308,8 +331,8 @@ function BacklogReviewPage() {
   })();
 
   const progressText = [
-    `${decidedCount} of ${suggestions.length} decided in this category`,
-    `${closedIds.length} to close · ${keptIds.length} kept open`,
+    `${decidedCount} of ${inPlay.length} decided`,
+    `${accepted.length} to apply · ${kept.length} kept`,
   ];
 
   return (
@@ -387,7 +410,7 @@ function BacklogReviewPage() {
             {step === 0 && (
               <OverviewStep
                 categories={categories}
-                onReview={() => setStep(1)}
+                onReview={openCategory}
                 isIntroDismissed={isIntroDismissed}
                 onDismissIntro={() => setIsIntroDismissed(true)}
               />
@@ -401,16 +424,19 @@ function BacklogReviewPage() {
             )}
             {step === 2 && (
               <ReviewList
-                suggestions={suggestions}
+                suggestions={inPlay}
+                categories={categories}
                 decisions={decisions}
                 selectedId={selectedId}
+                openSections={openSections}
+                onOpenSectionsChange={setOpenSections}
                 onSelect={setSelectedId}
-                onCloseMany={closeMany}
+                onAcceptMany={acceptMany}
               />
             )}
             {step === 3 && (
               <ApplyStep
-                suggestions={suggestions}
+                suggestions={inPlay}
                 decisions={decisions}
                 keepNotes={keepNotes}
                 categories={categories}
@@ -422,23 +448,22 @@ function BacklogReviewPage() {
             )}
             {step === 4 && (
               <PlanStep
-                keptSuggestions={suggestions.filter(
-                  s => decisions[s.id] === 'keep',
-                )}
+                keptSuggestions={kept}
+                reviewSummary={reviewSummary}
                 keepNotes={keepNotes}
                 removedPriorities={removedPriorities.map(p => p.name)}
                 cyclePicks={cyclePicks}
                 onCyclePick={(id, isPicked) =>
                   setCyclePicks(prev => ({...prev, [id]: isPicked}))
                 }
-                closedCount={isApplied ? closedIds.length : 0}
+                isApplied={isApplied}
                 backlogSize={newBacklogSize}
               />
             )}
           </LayoutContent>
         }
         end={
-          step === 2 && selected ? (
+          step === 2 && selected && selectedCategory ? (
             <LayoutPanel
               width={400}
               hasDivider
@@ -448,11 +473,12 @@ function BacklogReviewPage() {
               label="Suggestion details">
               <ReviewInspector
                 suggestion={selected}
+                category={selectedCategory}
                 decision={decisions[selected.id]}
                 keepNote={keepNotes[selected.id]}
                 notifyReporters={notifyReporters}
                 onNotifyChange={setNotifyReporters}
-                onClose={() => decide(selected.id, 'close')}
+                onAccept={() => decide(selected.id, 'accept')}
                 onKeep={() => setKeepDialogId(selected.id)}
                 onUndo={() => decide(selected.id, null)}
                 onDismiss={() => setSelectedId(null)}
@@ -480,9 +506,11 @@ function BacklogReviewPage() {
           </LayoutFooter>
         }
       />
-      {keepDialogIssue && (
+      {keepDialogIssue && keepDialogCategory && (
         <KeepOpenDialog
+          key={keepDialogIssue.id}
           suggestion={keepDialogIssue}
+          category={keepDialogCategory}
           onCancel={() => setKeepDialogId(null)}
           onConfirm={keepOpen}
         />

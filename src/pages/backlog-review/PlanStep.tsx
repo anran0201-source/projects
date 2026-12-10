@@ -16,7 +16,7 @@ import {
   CYCLE_CAPACITY,
   TEAM,
   type Candidate,
-  type DoneSuggestion,
+  type Suggestion,
 } from './data';
 import type {KeepNote} from './index';
 
@@ -28,15 +28,17 @@ export function PlanStep({
   removedPriorities,
   cyclePicks,
   onCyclePick,
-  closedCount,
+  reviewSummary,
+  isApplied,
   backlogSize,
 }: {
-  keptSuggestions: DoneSuggestion[];
+  keptSuggestions: Suggestion[];
   keepNotes: Record<string, KeepNote>;
   removedPriorities: string[];
   cyclePicks: Record<string, boolean>;
   onCyclePick: (id: string, isPicked: boolean) => void;
-  closedCount: number;
+  reviewSummary: string;
+  isApplied: boolean;
   backlogSize: number;
 }) {
   // Issues kept open in review come first: someone just confirmed they matter.
@@ -45,7 +47,7 @@ export function PlanStep({
     title: s.title,
     project: s.project,
     points: KEPT_POINTS,
-    why: `Kept open in review: ${keepNotes[s.id]?.reason.toLowerCase() ?? 'still relevant'}`,
+    why: `Kept in review: ${keepNotes[s.id]?.reason.toLowerCase() ?? 'still relevant'}`,
     isSuggested: true,
   }));
   const candidates = [
@@ -65,9 +67,9 @@ export function PlanStep({
             Summary for the team
           </Text>
           <Text>
-            Backlog review before {TEAM.cycle}: {closedCount} issues closed as
-            already done, {keptSuggestions.length} kept open with reasons. The
-            backlog is now {backlogSize} issues.
+            Backlog review before {TEAM.cycle}:{' '}
+            {isApplied ? reviewSummary : 'no changes applied yet'}. The backlog
+            is now {backlogSize} issues.
             {removedPriorities.length > 0
               ? ` ${removedPriorities.join(', ')} removed from priorities.`
               : ''}

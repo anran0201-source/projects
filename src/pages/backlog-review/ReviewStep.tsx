@@ -1,5 +1,5 @@
-// Step 3: the core loop. The PM works through "Likely already done"
-// suggestions, checks the evidence, closes in bulk and keeps what's wrong.
+// Step 3: the core loop. The PM works through one collapsible section per
+// category, checks the evidence, accepts in bulk and keeps what's wrong.
 
 import {useState} from 'react';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
@@ -13,6 +13,8 @@ import {Divider} from '@astryxdesign/core/Divider';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Section} from '@astryxdesign/core/Section';
+import {Card} from '@astryxdesign/core/Card';
+import {Collapsible, CollapsibleGroup} from '@astryxdesign/core/Collapsible';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
@@ -27,16 +29,23 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   Copy,
+  HelpCircle,
+  PackageX,
   Sparkles,
+  Target,
+  UserX,
   X,
 } from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 
 import {
   KEEP_REASONS,
+  actionLabel,
+  type Category,
+  type CategoryKey,
   type Confidence,
-  type DoneSuggestion,
   type EvidenceKind,
+  type Suggestion,
 } from './data';
 import type {Decision, KeepNote} from './index';
 
@@ -46,6 +55,10 @@ const EVIDENCE_ICON: Record<EvidenceKind, LucideIcon> = {
   activity: Clock,
   similar: Copy,
   commit: GitCommitHorizontal,
+  removed: PackageX,
+  person: UserX,
+  missing: HelpCircle,
+  priority: Target,
 };
 
 const CONFIDENCE_LABEL: Record<Confidence, string> = {
@@ -53,197 +66,299 @@ const CONFIDENCE_LABEL: Record<Confidence, string> = {
   medium: 'Check first',
 };
 
-function DecisionToken({decision}: {decision?: Decision}) {
-  if (decision === 'close') {
-    return <Token size="sm" label="Will close" color="green" />;
+function DecisionToken({
+  category,
+  decision,
+}: {
+  category: Category;
+  decision?: Decision;
+}) {
+  if (decision === 'accept') {
+    return <Token size="sm" label={category.pending} color="green" />;
   }
   if (decision === 'keep') {
-    return <Token size="sm" label="Kept open" color="gray" />;
+    return <Token size="sm" label="Kept" color="gray" />;
   }
   return null;
 }
 
+function rowDescription(s: Suggestion) {
+  return s.duplicateOf
+    ? `${s.id} · Duplicate of ${s.duplicateOf.id}: ${s.duplicateOf.title}`
+    : `${s.id} · ${s.reason}`;
+}
+
 export function ReviewList({
   suggestions,
+  categories,
   decisions,
   selectedId,
+  openSections,
+  onOpenSectionsChange,
   onSelect,
-  onCloseMany,
+  onAcceptMany,
 }: {
-  suggestions: DoneSuggestion[];
+  suggestions: Suggestion[];
+  categories: Category[];
   decisions: Record<string, Decision>;
   selectedId: string | null;
+  openSections: CategoryKey[];
+  onOpenSectionsChange: (keys: CategoryKey[]) => void;
   onSelect: (id: string) => void;
-  onCloseMany: (ids: string[]) => void;
+  onAcceptMany: (category: Category, ids: string[]) => void;
 }) {
   const [filter, setFilter] = useState('open');
   const [checked, setChecked] = useState<string[]>([]);
-
-  const visible = suggestions.filter(s =>
-    filter === 'open' ? !decisions[s.id] : true,
-  );
-  const groups: {confidence: Confidence; title: string; items: DoneSuggestion[]}[] = [
-    {
-      confidence: 'high',
-      title: 'High confidence: a merged fix is linked',
-      items: visible.filter(s => s.confidence === 'high'),
-    },
-    {
-      confidence: 'medium',
-      title: 'Check first: the fix may be partial',
-      items: visible.filter(s => s.confidence === 'medium'),
-    },
-  ];
-  const openHigh = suggestions.filter(
-    s => s.confidence === 'high' && !decisions[s.id],
-  );
-  const checkedOpen = checked.filter(id => !decisions[id]);
 
   const toggle = (id: string, isChecked: boolean) =>
     setChecked(prev =>
       isChecked ? [...prev, id] : prev.filter(other => other !== id),
     );
 
-  const closeChecked = () => {
-    onCloseMany(checkedOpen);
-    setChecked([]);
-  };
-
   return (
     <VStack gap={0}>
       <Section variant="transparent" paddingInline={5} paddingBlockStart={5} paddingBlockEnd={0}>
-        <VStack gap={1}>
-          <Heading level={2}>Likely already done</Heading>
-          <Text color="secondary">
-            These issues look fixed by work that already shipped. Closing them
-            marks them done and links the fix.
-          </Text>
-        </VStack>
+        <HStack gap={3} vAlign="end" wrap="wrap">
+          <StackItem size="fill">
+            <VStack gap={1}>
+              <Heading level={2}>Review suggestions</Heading>
+              <Text color="secondary">
+                Open a category, check my reasons, then accept or keep each
+                suggestion. Nothing changes until you apply.
+              </Text>
+            </VStack>
+          </StackItem>
+          <SegmentedControl
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            size="sm">
+            <SegmentedControlItem label="Undecided" value="open" />
+            <SegmentedControlItem label="All" value="all" />
+          </SegmentedControl>
+        </HStack>
       </Section>
 
-      <Section variant="transparent" paddingInline={5} paddingBlock={3}>
-      <HStack gap={3} vAlign="center" wrap="wrap">
-        <SegmentedControl
-          label="Show"
-          value={filter}
-          onChange={setFilter}
-          size="sm">
-          <SegmentedControlItem label="Undecided" value="open" />
-          <SegmentedControlItem label="All" value="all" />
-        </SegmentedControl>
-        <StackItem size="fill" />
-        {checkedOpen.length > 0 ? (
-          <Button
-            label={`Close ${checkedOpen.length} selected`}
-            variant="primary"
-            size="sm"
-            onClick={closeChecked}
-          />
-        ) : (
-          <Button
-            label={`Close all high confidence (${openHigh.length})`}
-            size="sm"
-            icon={<Icon icon={Sparkles} size="sm" />}
-            isDisabled={openHigh.length === 0}
-            onClick={() => onCloseMany(openHigh.map(s => s.id))}
-          />
-        )}
-      </HStack>
+      <Section variant="transparent" paddingInline={5} paddingBlock={4}>
+        <CollapsibleGroup
+          type="multiple"
+          hasDividers
+          chevronPosition="start"
+          value={openSections}
+          onChange={value =>
+            onOpenSectionsChange(
+              (Array.isArray(value) ? value : [value]) as CategoryKey[],
+            )
+          }>
+          {categories.map(category => (
+            <CategorySection
+              key={category.key}
+              category={category}
+              items={suggestions.filter(s => s.category === category.key)}
+              isUndecidedOnly={filter === 'open'}
+              decisions={decisions}
+              selectedId={selectedId}
+              checked={checked}
+              onToggle={toggle}
+              onSelect={onSelect}
+              onAcceptMany={ids => {
+                onAcceptMany(category, ids);
+                setChecked(prev => prev.filter(id => !ids.includes(id)));
+              }}
+            />
+          ))}
+        </CollapsibleGroup>
       </Section>
-      <Divider />
-
-      {groups.map(group =>
-        group.items.length === 0 ? null : (
-          <VStack gap={0} key={group.confidence}>
-            <Section variant="muted" paddingInline={5} paddingBlock={2}>
-              <HStack gap={2} vAlign="center">
-                <Heading level={4} accessibilityLevel={3}>
-                  {group.title}
-                </Heading>
-                <Badge label={String(group.items.length)} />
-              </HStack>
-            </Section>
-            <List hasDividers density="compact" edge="padded">
-              {group.items.map(s => (
-                <ListItem
-                  key={s.id}
-                  label={s.title}
-                  description={`${s.id} · ${s.reason}`}
-                  isSelected={s.id === selectedId}
-                  onClick={() => onSelect(s.id)}
-                  startContent={
-                    <CheckboxInput
-                      label={`Select ${s.id}`}
-                      isLabelHidden
-                      size="sm"
-                      isDisabled={Boolean(decisions[s.id])}
-                      value={checked.includes(s.id) && !decisions[s.id]}
-                      onChange={isChecked => toggle(s.id, isChecked)}
-                    />
-                  }
-                  endContent={
-                    <HStack gap={2} vAlign="center">
-                      {s.learnedNote && !decisions[s.id] && (
-                        <Token size="sm" label="Updated by your feedback" color="purple" />
-                      )}
-                      <DecisionToken decision={decisions[s.id]} />
-                    </HStack>
-                  }
-                />
-              ))}
-            </List>
-          </VStack>
-        ),
-      )}
-      {visible.length === 0 && (
-        <Section variant="transparent" padding={5}>
-          <VStack gap={1}>
-            <Text weight="semibold">
-              All suggestions in this category are decided.
-            </Text>
-            <Text color="secondary">
-              Continue to check your changes before applying them.
-            </Text>
-          </VStack>
-        </Section>
-      )}
     </VStack>
   );
 }
 
+function CategorySection({
+  category,
+  items,
+  isUndecidedOnly,
+  decisions,
+  selectedId,
+  checked,
+  onToggle,
+  onSelect,
+  onAcceptMany,
+}: {
+  category: Category;
+  items: Suggestion[];
+  isUndecidedOnly: boolean;
+  decisions: Record<string, Decision>;
+  selectedId: string | null;
+  checked: string[];
+  onToggle: (id: string, isChecked: boolean) => void;
+  onSelect: (id: string) => void;
+  onAcceptMany: (ids: string[]) => void;
+}) {
+  const visible = items.filter(s => !isUndecidedOnly || !decisions[s.id]);
+  const decided = items.filter(s => decisions[s.id]).length;
+  const openHigh = items.filter(s => s.confidence === 'high' && !decisions[s.id]);
+  const checkedOpen = items
+    .filter(s => checked.includes(s.id) && !decisions[s.id])
+    .map(s => s.id);
+  const groups = (['high', 'medium'] as Confidence[]).map(confidence => ({
+    confidence,
+    title: category.groups[confidence],
+    items: visible.filter(s => s.confidence === confidence),
+  }));
+
+  return (
+    <Collapsible
+      value={category.key}
+      trigger={
+        <HStack gap={2} vAlign="center">
+          <Heading level={3}>{category.label}</Heading>
+          <Badge label={String(items.length)} />
+          <StackItem size="fill" />
+          {decided > 0 && (
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {decided === items.length ? 'All decided' : `${decided} of ${items.length} decided`}
+            </Text>
+          )}
+        </HStack>
+      }>
+      {/* Gaps of 4 match the bleed of the muted group bars, so they never
+          overlap the row above. */}
+      <VStack gap={4}>
+        <HStack gap={3} vAlign="center" wrap="wrap">
+          <StackItem size="fill">
+            <Text color="secondary">{category.description}.</Text>
+          </StackItem>
+          {checkedOpen.length > 0 ? (
+            <Button
+              label={category.bulkSelected(checkedOpen.length)}
+              variant="primary"
+              size="sm"
+              onClick={() => onAcceptMany(checkedOpen)}
+            />
+          ) : (
+            <Button
+              label={category.bulkAll(openHigh.length)}
+              size="sm"
+              icon={<Icon icon={Sparkles} size="sm" />}
+              isDisabled={openHigh.length === 0}
+              onClick={() => onAcceptMany(openHigh.map(s => s.id))}
+            />
+          )}
+        </HStack>
+
+        {visible.length === 0 ? (
+          <Text color="secondary">
+            Every suggestion here is decided. Switch to All to see them.
+          </Text>
+        ) : (
+          <VStack gap={4}>
+            {groups.map(group =>
+              group.items.length === 0 ? null : (
+                <VStack gap={0} key={group.confidence}>
+                  <Section variant="muted" paddingInline={4} paddingBlock={2}>
+                    <HStack gap={2} vAlign="center">
+                      <Heading level={4} accessibilityLevel={4}>
+                        {group.title}
+                      </Heading>
+                      <Badge label={String(group.items.length)} />
+                    </HStack>
+                  </Section>
+                  <List hasDividers density="compact" edge="padded">
+                    {group.items.map(s => (
+                      <ListItem
+                        key={s.id}
+                        label={s.title}
+                        description={rowDescription(s)}
+                        isSelected={s.id === selectedId}
+                        onClick={() => onSelect(s.id)}
+                        startContent={
+                          <CheckboxInput
+                            label={`Select ${s.id}`}
+                            isLabelHidden
+                            size="sm"
+                            isDisabled={Boolean(decisions[s.id])}
+                            value={checked.includes(s.id) && !decisions[s.id]}
+                            onChange={isChecked => onToggle(s.id, isChecked)}
+                          />
+                        }
+                        endContent={
+                          <HStack gap={2} vAlign="center">
+                            {s.learnedNote && !decisions[s.id] && (
+                              <Token size="sm" label="Updated by your feedback" color="purple" />
+                            )}
+                            <DecisionToken category={category} decision={decisions[s.id]} />
+                          </HStack>
+                        }
+                      />
+                    ))}
+                  </List>
+                </VStack>
+              ),
+            )}
+          </VStack>
+        )}
+      </VStack>
+    </Collapsible>
+  );
+}
+
+function acceptedBanner(category: Category, s: Suggestion, notify: boolean) {
+  const notifyText = notify
+    ? `${s.reporter} will be told why.`
+    : 'The reporter will not be notified.';
+  switch (category.key) {
+    case 'done':
+      return {title: 'Will close as done when you apply', description: notify ? `${s.reporter} will be told it was fixed by the linked work.` : notifyText};
+    case 'obsolete':
+      return {title: 'Will close as obsolete when you apply', description: notifyText};
+    case 'duplicates':
+      return {title: `Will merge into ${s.duplicateOf?.id} when you apply`, description: `Comments and customer requests move to the main issue. ${notifyText}`};
+    case 'clarify':
+      return {title: 'Will send the question when you apply', description: `${s.reporter} gets the question and the issue is labelled "Needs info".`};
+    default:
+      return {title: 'Will move to the icebox when you apply', description: 'It stays searchable and comes back if you link it to a priority.'};
+  }
+}
+
+const NOTIFY_HINT: Partial<Record<CategoryKey, string>> = {
+  done: 'Tells the reporter which fix closed it',
+  obsolete: 'Tells the reporter why it was closed',
+  duplicates: 'Tells the reporter where to follow it',
+};
+
 export function ReviewInspector({
   suggestion,
+  category,
   decision,
   keepNote,
   notifyReporters,
   onNotifyChange,
-  onClose,
+  onAccept,
   onKeep,
   onUndo,
   onDismiss,
 }: {
-  suggestion: DoneSuggestion;
+  suggestion: Suggestion;
+  category: Category;
   decision?: Decision;
   keepNote?: KeepNote;
   notifyReporters: boolean;
   onNotifyChange: (value: boolean) => void;
-  onClose: () => void;
+  onAccept: () => void;
   onKeep: () => void;
   onUndo: () => void;
   onDismiss: () => void;
 }) {
+  const accepted = acceptedBanner(category, suggestion, notifyReporters);
+  const notifyHint = NOTIFY_HINT[category.key];
+
   return (
     <VStack gap={4}>
       <VStack gap={2}>
         <HStack gap={2} vAlign="center">
           <Text type="supporting" color="secondary">
-            {suggestion.id}
+            {suggestion.id} · {category.label}
           </Text>
-          <Token
-            size="sm"
-            label={CONFIDENCE_LABEL[suggestion.confidence]}
-            color={suggestion.confidence === 'high' ? 'green' : 'yellow'}
-          />
           <StackItem size="fill" />
           <Button
             label="Close details"
@@ -255,6 +370,13 @@ export function ReviewInspector({
           />
         </HStack>
         <Heading level={3}>{suggestion.title}</Heading>
+        <HStack>
+          <Token
+            size="sm"
+            label={CONFIDENCE_LABEL[suggestion.confidence]}
+            color={suggestion.confidence === 'high' ? 'green' : 'yellow'}
+          />
+        </HStack>
       </VStack>
 
       {suggestion.learnedNote && !decision && (
@@ -266,15 +388,11 @@ export function ReviewInspector({
         />
       )}
 
-      {decision === 'close' && (
+      {decision === 'accept' && (
         <Banner
           status="success"
-          title="Will close as done when you apply"
-          description={
-            notifyReporters
-              ? `${suggestion.reporter} will be told it was fixed by the linked work.`
-              : 'The reporter will not be notified.'
-          }
+          title={accepted.title}
+          description={accepted.description}
           collapsible={false}
           endContent={<Button label="Undo" size="sm" onClick={onUndo} />}
         />
@@ -282,7 +400,7 @@ export function ReviewInspector({
       {decision === 'keep' && keepNote && (
         <Banner
           status="info"
-          title={`Kept open: ${keepNote.reason}`}
+          title={`Kept: ${keepNote.reason}`}
           description={
             keepNote.note ||
             'The AI will use this to judge similar suggestions.'
@@ -292,19 +410,39 @@ export function ReviewInspector({
         />
       )}
 
+      {suggestion.question && (
+        <Card variant="muted">
+          <VStack gap={2}>
+            <HStack gap={2} vAlign="center">
+              <Icon icon={Sparkles} size="sm" color="accent" />
+              <Text type="supporting" color="secondary">
+                Question I drafted for {suggestion.reporter}
+              </Text>
+            </HStack>
+            <Text>{suggestion.question}</Text>
+          </VStack>
+        </Card>
+      )}
+
       {!decision && (
         <VStack gap={3}>
-          <HStack gap={2}>
-            <Button label="Close as done" variant="primary" onClick={onClose} />
-            <Button label="Keep open" onClick={onKeep} />
+          <HStack gap={2} wrap="wrap">
+            <Button
+              label={actionLabel(category, suggestion)}
+              variant="primary"
+              onClick={onAccept}
+            />
+            <Button label={category.keepLabel} onClick={onKeep} />
           </HStack>
-          <CheckboxInput
-            label={`Notify ${suggestion.reporter}`}
-            description="Tells the reporter which fix closed it"
-            value={notifyReporters}
-            onChange={onNotifyChange}
-            size="sm"
-          />
+          {notifyHint && (
+            <CheckboxInput
+              label={`Notify ${suggestion.reporter}`}
+              description={notifyHint}
+              value={notifyReporters}
+              onChange={onNotifyChange}
+              size="sm"
+            />
+          )}
         </VStack>
       )}
 
@@ -313,7 +451,7 @@ export function ReviewInspector({
       <VStack gap={2}>
         <HStack gap={2} vAlign="center">
           <Icon icon={Sparkles} size="sm" color="accent" />
-          <Heading level={4}>Why I think it's done</Heading>
+          <Heading level={4}>{category.why}</Heading>
         </HStack>
         <Text>{suggestion.reason}.</Text>
         <List density="compact">
@@ -336,6 +474,13 @@ export function ReviewInspector({
       <Divider />
 
       <MetadataList columns="single" label={{position: 'start', width: 104}}>
+        {suggestion.duplicateOf && (
+          <MetadataListItem label="Main issue">
+            <Text>
+              {suggestion.duplicateOf.id} · {suggestion.duplicateOf.title}
+            </Text>
+          </MetadataListItem>
+        )}
         <MetadataListItem label="Reporter">
           <Text>{suggestion.reporter}</Text>
         </MetadataListItem>
@@ -355,16 +500,19 @@ export function ReviewInspector({
 
 export function KeepOpenDialog({
   suggestion,
+  category,
   onCancel,
   onConfirm,
 }: {
-  suggestion: DoneSuggestion;
+  suggestion: Suggestion;
+  category: Category;
   onCancel: () => void;
   onConfirm: (id: string, note: KeepNote, learning: string) => void;
 }) {
-  const [reason, setReason] = useState(KEEP_REASONS[0].value);
+  const reasons = KEEP_REASONS[category.key];
+  const [reason, setReason] = useState(reasons[0].value);
   const [note, setNote] = useState('');
-  const chosen = KEEP_REASONS.find(r => r.value === reason) ?? KEEP_REASONS[0];
+  const chosen = reasons.find(r => r.value === reason) ?? reasons[0];
 
   return (
     <Dialog
@@ -373,7 +521,7 @@ export function KeepOpenDialog({
       width={480}
       purpose="form">
       <DialogHeader
-        title={`Keep ${suggestion.id} open?`}
+        title={`${category.keepLabel}: ${suggestion.id}?`}
         subtitle="Tell me why, so my next suggestions get better."
         onOpenChange={isOpen => !isOpen && onCancel()}
       />
@@ -384,7 +532,7 @@ export function KeepOpenDialog({
           isLabelHidden
           value={reason}
           onChange={setReason}>
-          {KEEP_REASONS.map(r => (
+          {reasons.map(r => (
             <RadioListItem
               key={r.value}
               value={r.value}
@@ -405,7 +553,7 @@ export function KeepOpenDialog({
         <HStack gap={2} hAlign="end">
           <Button label="Cancel" variant="ghost" onClick={onCancel} />
           <Button
-            label="Keep open"
+            label={category.keepLabel}
             variant="primary"
             isDisabled={reason === 'other' && note.trim() === ''}
             onClick={() =>
