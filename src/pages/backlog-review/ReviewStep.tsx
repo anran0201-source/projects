@@ -142,18 +142,20 @@ export function ReviewList({
       <Section variant="transparent" paddingInline={5} paddingBlock={4}>
         <CollapsibleGroup
           type="multiple"
-          hasDividers
-          chevronPosition="start"
+          chevronPosition="end"
           value={openSections}
           onChange={value =>
             onOpenSectionsChange(
               (Array.isArray(value) ? value : [value]) as CategoryKey[],
             )
           }>
-          {categories.map(category => (
+          <VStack gap={4}>
+          {categories.map((category, i) => (
+            <VStack gap={4} key={category.key}>
+            {i > 0 && <Divider />}
             <CategorySection
-              key={category.key}
               category={category}
+              isOpen={openSections.includes(category.key)}
               items={suggestions.filter(s => s.category === category.key)}
               isUndecidedOnly={filter === 'open'}
               decisions={decisions}
@@ -166,7 +168,9 @@ export function ReviewList({
                 setChecked(prev => prev.filter(id => !ids.includes(id)));
               }}
             />
+            </VStack>
           ))}
+          </VStack>
         </CollapsibleGroup>
       </Section>
     </VStack>
@@ -175,6 +179,7 @@ export function ReviewList({
 
 function CategorySection({
   category,
+  isOpen,
   items,
   isUndecidedOnly,
   decisions,
@@ -185,6 +190,7 @@ function CategorySection({
   onAcceptMany,
 }: {
   category: Category;
+  isOpen: boolean;
   items: Suggestion[];
   isUndecidedOnly: boolean;
   decisions: Record<string, Decision>;
@@ -206,29 +212,35 @@ function CategorySection({
     items: visible.filter(s => s.confidence === confidence),
   }));
 
+  // The header row holds the toggle (title, count, subtitle) and, while the
+  // section is open, its bulk action. The rows render below the header, so
+  // every line of text starts on the same left edge.
   return (
-    <Collapsible
-      value={category.key}
-      trigger={
-        <HStack gap={2} vAlign="center">
-          <Heading level={3}>{category.label}</Heading>
-          <Badge label={String(items.length)} />
-          <StackItem size="fill" />
-          {decided > 0 && (
-            <Text type="supporting" color="secondary" hasTabularNumbers>
-              {decided === items.length ? 'All decided' : `${decided} of ${items.length} decided`}
-            </Text>
-          )}
-        </HStack>
-      }>
-      {/* Gaps of 4 match the bleed of the muted group bars, so they never
-          overlap the row above. */}
-      <VStack gap={4}>
-        <HStack gap={3} vAlign="center" wrap="wrap">
-          <StackItem size="fill">
-            <Text color="secondary">{category.description}.</Text>
-          </StackItem>
-          {checkedOpen.length > 0 ? (
+    <VStack gap={4}>
+      <HStack gap={4} vAlign="center">
+        <StackItem size="fill">
+          <Collapsible
+            value={category.key}
+            trigger={
+              <VStack gap={1}>
+                <HStack gap={2} vAlign="center">
+                  <Heading level={3}>{category.label}</Heading>
+                  <Badge label={String(items.length)} />
+                  {decided > 0 && (
+                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                      {decided === items.length
+                        ? 'All decided'
+                        : `${decided} of ${items.length} decided`}
+                    </Text>
+                  )}
+                </HStack>
+                <Text color="secondary">{category.description}</Text>
+              </VStack>
+            }
+          />
+        </StackItem>
+        {isOpen &&
+          (checkedOpen.length > 0 ? (
             <Button
               label={category.bulkSelected(checkedOpen.length)}
               variant="primary"
@@ -243,19 +255,22 @@ function CategorySection({
               isDisabled={openHigh.length === 0}
               onClick={() => onAcceptMany(openHigh.map(s => s.id))}
             />
-          )}
-        </HStack>
+          ))}
+      </HStack>
 
-        {visible.length === 0 ? (
+      {isOpen &&
+        (visible.length === 0 ? (
           <Text color="secondary">
             Every suggestion here is decided. Switch to All to see them.
           </Text>
         ) : (
+          // Gaps of 4 match the bleed of the muted group bars, so they never
+          // overlap the row above.
           <VStack gap={4}>
             {groups.map(group =>
               group.items.length === 0 ? null : (
                 <VStack gap={0} key={group.confidence}>
-                  <Section variant="muted" paddingInline={4} paddingBlock={2}>
+                  <Section variant="muted" paddingInline={5} paddingBlock={2}>
                     <HStack gap={2} vAlign="center">
                       <Heading level={4} accessibilityLevel={4}>
                         {group.title}
@@ -263,7 +278,7 @@ function CategorySection({
                       <Badge label={String(group.items.length)} />
                     </HStack>
                   </Section>
-                  <List hasDividers density="compact" edge="padded">
+                  <List hasDividers density="compact" edge="outset">
                     {group.items.map(s => (
                       <ListItem
                         key={s.id}
@@ -296,9 +311,8 @@ function CategorySection({
               ),
             )}
           </VStack>
-        )}
-      </VStack>
-    </Collapsible>
+        ))}
+    </VStack>
   );
 }
 
