@@ -25,7 +25,7 @@ const KEPT_POINTS = 2;
 export function PlanStep({
   keptSuggestions,
   keepNotes,
-  pausedProjects,
+  removedPriorities,
   cyclePicks,
   onCyclePick,
   closedCount,
@@ -33,7 +33,7 @@ export function PlanStep({
 }: {
   keptSuggestions: DoneSuggestion[];
   keepNotes: Record<string, KeepNote>;
-  pausedProjects: string[];
+  removedPriorities: string[];
   cyclePicks: Record<string, boolean>;
   onCyclePick: (id: string, isPicked: boolean) => void;
   closedCount: number;
@@ -50,7 +50,7 @@ export function PlanStep({
   }));
   const candidates = [
     ...fromReview,
-    ...CANDIDATES.filter(c => !pausedProjects.includes(c.project)),
+    ...CANDIDATES.filter(c => !removedPriorities.includes(c.project)),
   ];
   const isPicked = (c: Candidate) => cyclePicks[c.id] ?? c.isSuggested;
   const planned = candidates.filter(isPicked);
@@ -68,8 +68,8 @@ export function PlanStep({
             Backlog review before {TEAM.cycle}: {closedCount} issues closed as
             already done, {keptSuggestions.length} kept open with reasons. The
             backlog is now {backlogSize} issues.
-            {pausedProjects.length > 0
-              ? ` ${pausedProjects.join(', ')} marked as paused.`
+            {removedPriorities.length > 0
+              ? ` ${removedPriorities.join(', ')} removed from priorities.`
               : ''}
           </Text>
         </VStack>

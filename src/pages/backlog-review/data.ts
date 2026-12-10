@@ -253,14 +253,11 @@ export const CATEGORIES: Category[] = [
   },
 ];
 
-export type PriorityLevel = 'focus' | 'maintain' | 'paused';
-
 export interface Priority {
   id: string;
   name: string;
   source: string;
   aiNote: string;
-  level: PriorityLevel;
   issueCount: number;
   // A hint the AI raises when its own read may be out of date.
   staleHint?: string;
@@ -272,7 +269,6 @@ export const PRIORITIES: Priority[] = [
     name: 'Payments reliability',
     source: 'Initiative · Q1 goal',
     aiNote: 'Q1 goal, 3 active projects',
-    level: 'focus',
     issueCount: 64,
   },
   {
@@ -280,7 +276,6 @@ export const PRIORITIES: Priority[] = [
     name: 'Checkout redesign',
     source: 'Project · In progress',
     aiNote: 'In progress, due Jan 30',
-    level: 'focus',
     issueCount: 48,
   },
   {
@@ -288,24 +283,16 @@ export const PRIORITIES: Priority[] = [
     name: 'Mobile onboarding',
     source: 'Project · In progress',
     aiNote: 'Marked in progress',
-    level: 'focus',
     issueCount: 6,
-    staleHint: 'No issue in this project has moved for 5 weeks. Is it still a focus?',
+    staleHint: 'No issue in this project has moved for 5 weeks. Is it still a priority?',
   },
   {
     id: 'p4',
     name: 'Self-serve invoicing',
     source: 'Project · Planned',
     aiNote: 'Planned for Q1',
-    level: 'maintain',
     issueCount: 31,
   },
-];
-
-export const PRIORITY_LEVEL_OPTIONS = [
-  {value: 'focus', label: 'Focus'},
-  {value: 'maintain', label: 'Maintain'},
-  {value: 'paused', label: 'Paused'},
 ];
 
 export const KEEP_REASONS = [

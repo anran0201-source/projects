@@ -49,7 +49,6 @@ import {
   PRIORITIES,
   TEAM,
   type DoneSuggestion,
-  type PriorityLevel,
 } from './data';
 import {OverviewStep} from './OverviewStep';
 import {PrioritiesStep} from './PrioritiesStep';
@@ -87,9 +86,7 @@ function BacklogReviewPage() {
   const showToast = useToast();
   const [step, setStep] = useState(0);
   const [isIntroDismissed, setIsIntroDismissed] = useState(false);
-  const [priorityLevels, setPriorityLevels] = useState<
-    Record<string, PriorityLevel>
-  >(() => Object.fromEntries(PRIORITIES.map(p => [p.id, p.level])));
+  const [removedPriorityIds, setRemovedPriorityIds] = useState<string[]>([]);
   const [suggestions, setSuggestions] =
     useState<DoneSuggestion[]>(DONE_SUGGESTIONS);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
@@ -102,8 +99,8 @@ function BacklogReviewPage() {
   // candidate follows the AI's suggestion, including issues kept in review.
   const [cyclePicks, setCyclePicks] = useState<Record<string, boolean>>({});
 
-  const pausedProjects = PRIORITIES.filter(
-    p => priorityLevels[p.id] === 'paused',
+  const removedPriorities = PRIORITIES.filter(p =>
+    removedPriorityIds.includes(p.id),
   );
   const closedIds = suggestions
     .filter(s => decisions[s.id] === 'close')
@@ -112,7 +109,7 @@ function BacklogReviewPage() {
     .filter(s => decisions[s.id] === 'keep')
     .map(s => s.id);
 
-  // Pausing a project moves its issues into "Not linked to current priorities".
+  // Removing a priority moves its issues into "Not linked to current priorities".
   const categories = useMemo(
     () =>
       CATEGORIES.map(c =>
@@ -120,11 +117,12 @@ function BacklogReviewPage() {
           ? {
               ...c,
               count:
-                c.count + pausedProjects.reduce((n, p) => n + p.issueCount, 0),
+                c.count +
+                removedPriorities.reduce((n, p) => n + p.issueCount, 0),
             }
           : c,
       ),
-    [pausedProjects],
+    [removedPriorities],
   );
 
   const decide = (id: string, decision: Decision | null) => {
@@ -205,15 +203,25 @@ function BacklogReviewPage() {
     });
   };
 
-  const changePriority = (id: string, level: PriorityLevel) => {
-    setPriorityLevels(prev => ({...prev, [id]: level}));
+  const restorePriority = (id: string) =>
+    setRemovedPriorityIds(prev => prev.filter(other => other !== id));
+
+  const removePriority = (id: string) => {
     const priority = PRIORITIES.find(p => p.id === id);
-    if (priority && level === 'paused') {
-      showToast({
-        body: `${priority.issueCount} ${priority.name} issues moved to "Not linked to current priorities"`,
-        uniqueID: `paused-${id}`,
-      });
-    }
+    if (!priority) return;
+    setRemovedPriorityIds(prev => [...prev, id]);
+    showToast({
+      body: `${priority.name} removed. Its ${priority.issueCount} issues moved to "Not linked to current priorities".`,
+      uniqueID: `removed-${id}`,
+      endContent: (
+        <Button
+          label="Undo"
+          size="sm"
+          variant="ghost"
+          onClick={() => restorePriority(id)}
+        />
+      ),
+    });
   };
 
   const apply = () => {
@@ -385,8 +393,9 @@ function BacklogReviewPage() {
             )}
             {step === 1 && (
               <PrioritiesStep
-                levels={priorityLevels}
-                onChange={changePriority}
+                removedIds={removedPriorityIds}
+                onRemove={removePriority}
+                onRestore={restorePriority}
               />
             )}
             {step === 2 && (
@@ -416,7 +425,7 @@ function BacklogReviewPage() {
                   s => decisions[s.id] === 'keep',
                 )}
                 keepNotes={keepNotes}
-                pausedProjects={pausedProjects.map(p => p.name)}
+                removedPriorities={removedPriorities.map(p => p.name)}
                 cyclePicks={cyclePicks}
                 onCyclePick={(id, isPicked) =>
                   setCyclePicks(prev => ({...prev, [id]: isPicked}))
