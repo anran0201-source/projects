@@ -157,7 +157,9 @@ export function ReviewList({
           <VStack gap={0} key={group.confidence}>
             <Section variant="muted" paddingInline={5} paddingBlock={2}>
               <HStack gap={2} vAlign="center">
-                <Heading level={3}>{group.title}</Heading>
+                <Heading level={4} accessibilityLevel={3}>
+                  {group.title}
+                </Heading>
                 <Badge label={String(group.items.length)} />
               </HStack>
             </Section>
