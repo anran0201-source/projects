@@ -11,6 +11,7 @@ import {Token} from '@astryxdesign/core/Token';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Divider} from '@astryxdesign/core/Divider';
 import {Banner} from '@astryxdesign/core/Banner';
+import {Badge} from '@astryxdesign/core/Badge';
 import {Section} from '@astryxdesign/core/Section';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
@@ -27,6 +28,7 @@ import {
   GitPullRequest,
   Copy,
   Sparkles,
+  X,
 } from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 
@@ -70,7 +72,7 @@ export function ReviewList({
 }: {
   suggestions: DoneSuggestion[];
   decisions: Record<string, Decision>;
-  selectedId: string;
+  selectedId: string | null;
   onSelect: (id: string) => void;
   onCloseMany: (ids: string[]) => void;
 }) {
@@ -126,7 +128,7 @@ export function ReviewList({
           value={filter}
           onChange={setFilter}
           size="sm">
-          <SegmentedControlItem label="To decide" value="open" />
+          <SegmentedControlItem label="Undecided" value="open" />
           <SegmentedControlItem label="All" value="all" />
         </SegmentedControl>
         <StackItem size="fill" />
@@ -155,12 +157,8 @@ export function ReviewList({
           <VStack gap={0} key={group.confidence}>
             <Section variant="muted" paddingInline={5} paddingBlock={2}>
               <HStack gap={2} vAlign="center">
-                <Text type="label" color="secondary">
-                  {group.title}
-                </Text>
-                <Text type="supporting" color="secondary">
-                  {group.items.length}
-                </Text>
+                <Heading level={3}>{group.title}</Heading>
+                <Badge label={String(group.items.length)} />
               </HStack>
             </Section>
             <List hasDividers density="compact" edge="padded">
@@ -220,6 +218,7 @@ export function ReviewInspector({
   onClose,
   onKeep,
   onUndo,
+  onDismiss,
 }: {
   suggestion: DoneSuggestion;
   decision?: Decision;
@@ -229,6 +228,7 @@ export function ReviewInspector({
   onClose: () => void;
   onKeep: () => void;
   onUndo: () => void;
+  onDismiss: () => void;
 }) {
   return (
     <VStack gap={4}>
@@ -241,6 +241,15 @@ export function ReviewInspector({
             size="sm"
             label={CONFIDENCE_LABEL[suggestion.confidence]}
             color={suggestion.confidence === 'high' ? 'green' : 'yellow'}
+          />
+          <StackItem size="fill" />
+          <Button
+            label="Close details"
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            icon={<Icon icon={X} size="sm" />}
+            onClick={onDismiss}
           />
         </HStack>
         <Heading level={3}>{suggestion.title}</Heading>

@@ -91,7 +91,8 @@ function BacklogReviewPage() {
     useState<DoneSuggestion[]>(DONE_SUGGESTIONS);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [keepNotes, setKeepNotes] = useState<Record<string, KeepNote>>({});
-  const [selectedId, setSelectedId] = useState<string>(DONE_SUGGESTIONS[0].id);
+  // No issue is open in the side panel until the PM clicks a row.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [keepDialogId, setKeepDialogId] = useState<string | null>(null);
   const [notifyReporters, setNotifyReporters] = useState(true);
   const [isApplied, setIsApplied] = useState(false);
@@ -454,6 +455,7 @@ function BacklogReviewPage() {
                 onClose={() => decide(selected.id, 'close')}
                 onKeep={() => setKeepDialogId(selected.id)}
                 onUndo={() => decide(selected.id, null)}
+                onDismiss={() => setSelectedId(null)}
               />
             </LayoutPanel>
           ) : undefined
