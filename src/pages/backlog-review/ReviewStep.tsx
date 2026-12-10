@@ -142,7 +142,7 @@ export function ReviewList({
       <Section variant="transparent" paddingInline={5} paddingBlock={4}>
         <CollapsibleGroup
           type="multiple"
-          chevronPosition="end"
+          chevronPosition="start"
           value={openSections}
           onChange={value =>
             onOpenSectionsChange(
