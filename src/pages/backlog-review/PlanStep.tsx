@@ -1,6 +1,6 @@
 // Step 5: the payoff. A ranked shortlist for the cycle, plus a summary the PM
 // shares with the team at planning. The AI's list is a starting point: the PM
-// can ask for more suggestions or add any backlog issue by hand.
+// can add any backlog issue by hand.
 
 import {useMemo, useState} from 'react';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
@@ -11,7 +11,6 @@ import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {Card} from '@astryxdesign/core/Card';
 import {Token} from '@astryxdesign/core/Token';
 import {Icon} from '@astryxdesign/core/Icon';
-import {Button} from '@astryxdesign/core/Button';
 import {Typeahead, createStaticSource} from '@astryxdesign/core/Typeahead';
 import {Sparkles} from 'lucide-react';
 
@@ -19,7 +18,6 @@ import {
   BACKLOG_ISSUES,
   CANDIDATES,
   CYCLE_CAPACITY,
-  MORE_CANDIDATES,
   PAST_CYCLE_POINTS,
   TEAM,
   type Candidate,
@@ -43,8 +41,6 @@ export function PlanStep({
   onCyclePick,
   addedIds,
   onAdd,
-  isMoreShown,
-  onShowMore,
   reviewSummary,
   isApplied,
   backlogSize,
@@ -56,8 +52,6 @@ export function PlanStep({
   onCyclePick: (id: string, isPicked: boolean) => void;
   addedIds: string[];
   onAdd: (id: string) => void;
-  isMoreShown: boolean;
-  onShowMore: () => void;
   reviewSummary: string;
   isApplied: boolean;
   backlogSize: number;
@@ -75,7 +69,6 @@ export function PlanStep({
   const ranked = [
     ...fromReview,
     ...CANDIDATES.filter(isInPriorities),
-    ...(isMoreShown ? MORE_CANDIDATES.filter(isInPriorities) : []),
   ];
   // Issues the PM added by hand sit right under the search, newest first.
   const added = addedIds
@@ -202,17 +195,6 @@ export function PlanStep({
             />
           ))}
         </List>
-
-        {!isMoreShown && (
-          <HStack>
-            <Button
-              label={`Show ${MORE_CANDIDATES.length} more suggestions`}
-              variant="ghost"
-              icon={<Icon icon={Sparkles} size="sm" />}
-              onClick={onShowMore}
-            />
-          </HStack>
-        )}
       </VStack>
     </VStack>
   );

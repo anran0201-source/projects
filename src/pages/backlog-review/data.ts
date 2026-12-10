@@ -824,13 +824,6 @@ export const CANDIDATES: Candidate[] = [
   {id: 'PAY-1444', title: 'Onboarding checklist for new merchants', project: 'Mobile onboarding', points: 5, why: 'Mobile onboarding project', isSuggested: false},
 ];
 
-// The next AI-ranked issues, shown when the PM asks for more.
-export const MORE_CANDIDATES: Candidate[] = [
-  {id: 'PAY-1368', title: 'Retry button on failed invoice emails', project: 'Self-serve invoicing', points: 2, why: '2 customer requests', isSuggested: false},
-  {id: 'PAY-1349', title: 'Payout status visible on mobile', project: 'Payments reliability', points: 3, why: 'Related to Q1 goal · support tickets', isSuggested: false},
-  {id: 'PAY-1423', title: 'Saved addresses in new checkout', project: 'Checkout redesign', points: 3, why: 'Redesign scope · nice to have', isSuggested: false},
-];
-
 // Other open backlog issues the PM can search for and add by hand.
 export const BACKLOG_ISSUES: Candidate[] = [
   {id: 'PAY-1298', title: 'Apple Pay fails to launch in Safari', project: 'Checkout redesign', points: 3, why: '2 duplicates merged in review', isSuggested: false},

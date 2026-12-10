@@ -105,7 +105,6 @@ function BacklogReviewPage() {
   const [cyclePicks, setCyclePicks] = useState<Record<string, boolean>>({});
   // Backlog issues the PM added to the shortlist by hand.
   const [planAddedIds, setPlanAddedIds] = useState<string[]>([]);
-  const [isMoreShown, setIsMoreShown] = useState(false);
 
   const removedPriorities = PRIORITIES.filter(p =>
     removedPriorityIds.includes(p.id),
@@ -457,8 +456,6 @@ function BacklogReviewPage() {
                 onAdd={id => {
                   setPlanAddedIds(prev => (prev.includes(id) ? prev : [...prev, id]));
                 }}
-                isMoreShown={isMoreShown}
-                onShowMore={() => setIsMoreShown(true)}
                 keepNotes={keepNotes}
                 removedPriorities={removedPriorities.map(p => p.name)}
                 cyclePicks={cyclePicks}
