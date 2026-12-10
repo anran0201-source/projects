@@ -1,6 +1,7 @@
 // Step 1: the PM sees the state of the backlog and where to start.
 
-import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
+import {HStack, VStack} from '@astryxdesign/core/Layout';
+import {Banner} from '@astryxdesign/core/Banner';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Card} from '@astryxdesign/core/Card';
 import {Heading, Text} from '@astryxdesign/core/Text';
@@ -14,7 +15,6 @@ import {
   CircleCheck,
   Copy,
   HelpCircle,
-  Sparkles,
   Target,
 } from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
@@ -46,9 +46,13 @@ function StatTile({label, value, note}: {label: string; value: string; note: str
 export function OverviewStep({
   categories,
   onReview,
+  isIntroDismissed,
+  onDismissIntro,
 }: {
   categories: Category[];
   onReview: () => void;
+  isIntroDismissed: boolean;
+  onDismissIntro: () => void;
 }) {
   const showToast = useToast();
   const total = categories.reduce((n, c) => n + c.count, 0);
@@ -56,22 +60,19 @@ export function OverviewStep({
 
   return (
     <VStack gap={6}>
-      <HStack gap={3} vAlign="start">
-        <Icon icon={Sparkles} size="md" color="accent" />
-        <StackItem size="fill">
-          <VStack gap={1}>
-            <Text weight="semibold">
-              I reviewed all {TEAM.backlogSize} open issues in {TEAM.name}.{' '}
-              {total} could change before planning.
-            </Text>
-            <Text color="secondary">
-              Start with "Likely already done": most of these are backed by
-              merged PRs, so they are quick to confirm. Nothing changes until
-              you apply.
-            </Text>
-          </VStack>
-        </StackItem>
-      </HStack>
+      {!isIntroDismissed && (
+        <Banner
+          status="info"
+          title={`I reviewed all ${TEAM.backlogSize} open issues in ${TEAM.name}. ${total} could change before planning.`}
+          description={
+            'Start with "Likely already done": most of these are backed by merged PRs, so they are quick to confirm. Nothing changes until you apply.'
+          }
+          collapsible={false}
+          isDismissable
+          dismissLabel="Dismiss summary"
+          onDismiss={onDismissIntro}
+        />
+      )}
 
       <Grid columns={{minWidth: 180, max: 4}} gap={4}>
         <StatTile

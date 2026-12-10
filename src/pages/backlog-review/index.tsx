@@ -86,6 +86,7 @@ export default function BacklogReview() {
 function BacklogReviewPage() {
   const showToast = useToast();
   const [step, setStep] = useState(0);
+  const [isIntroDismissed, setIsIntroDismissed] = useState(false);
   const [priorityLevels, setPriorityLevels] = useState<
     Record<string, PriorityLevel>
   >(() => Object.fromEntries(PRIORITIES.map(p => [p.id, p.level])));
@@ -326,16 +327,21 @@ function BacklogReviewPage() {
           </SideNavSection>
           <Divider />
           <SideNavSection title="Payments team">
-            <SideNavItem label="Backlog" icon={Layers} href="#" />
+            <SideNavItem
+              label="Backlog"
+              icon={Layers}
+              href="#"
+              collapsible={{defaultIsCollapsed: false}}>
+              <SideNavItem
+                label="Backlog review"
+                icon={Sparkles}
+                isSelected
+                href="#"
+                endContent={<Badge label="New" variant="purple" />}
+              />
+            </SideNavItem>
             <SideNavItem label="Cycles" icon={RefreshCw} href="#" />
             <SideNavItem label="Projects" icon={FolderKanban} href="#" />
-            <SideNavItem
-              label="Backlog review"
-              icon={Sparkles}
-              isSelected
-              href="#"
-              endContent={<Badge label="New" variant="purple" />}
-            />
           </SideNavSection>
         </SideNav>
       }>
@@ -344,21 +350,12 @@ function BacklogReviewPage() {
         header={
           <LayoutHeader hasDivider>
             <VStack gap={4}>
-              <HStack gap={3} vAlign="center" wrap="wrap">
-                <StackItem size="fill">
-                  <VStack gap={1}>
-                    <Heading level={1}>Backlog review</Heading>
-                    <Text color="secondary">
-                      Prep for {TEAM.cycle} planning · {TEAM.planningDate}
-                    </Text>
-                  </VStack>
-                </StackItem>
-                <Badge
-                  label="AI suggestions · nothing changes until you apply"
-                  variant="purple"
-                  icon={<Icon icon={Sparkles} size="sm" />}
-                />
-              </HStack>
+              <VStack gap={1}>
+                <Heading level={1}>Backlog review</Heading>
+                <Text color="secondary">
+                  Prep for {TEAM.cycle} planning · {TEAM.planningDate}
+                </Text>
+              </VStack>
               <Stepper
                 activeStep={step}
                 onStepClick={setStep}
@@ -382,6 +379,8 @@ function BacklogReviewPage() {
               <OverviewStep
                 categories={categories}
                 onReview={() => setStep(1)}
+                isIntroDismissed={isIntroDismissed}
+                onDismissIntro={() => setIsIntroDismissed(true)}
               />
             )}
             {step === 1 && (
