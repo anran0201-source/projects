@@ -27,7 +27,7 @@ function PriorityRow({
       label={priority.name}
       description={`${priority.source} · ${priority.issueCount} backlog issues · ${priority.aiNote}`}
       endContent={
-        <span {...getContentRevealProps()}>
+        <Text {...getContentRevealProps()}>
           <Button
             label={`Remove ${priority.name}`}
             variant="ghost"
@@ -35,7 +35,7 @@ function PriorityRow({
             onClick={() => onRemove(priority.id)}>
             Remove
           </Button>
-        </span>
+        </Text>
       }
     />
   );
