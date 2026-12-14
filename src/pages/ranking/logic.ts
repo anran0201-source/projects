@@ -21,52 +21,58 @@ export const isRated = (r: Rating) =>
 export const total = (r: Rating) => (r.reasoning ?? 0) + (r.clarity ?? 0);
 
 /**
- * The suggested order: correct answers first, then by reasoning + clarity,
- * highest first. Equal scores keep reading order — and are flagged as ties for
- * the annotator to settle, because the formula cannot.
+ * How the ratings alone would order two responses: correct beats incorrect,
+ * then the higher reasoning + clarity total wins. Positive when `a` rates
+ * higher than `b`, 0 when the ratings cannot separate them.
  */
-export function suggestOrder(
-  responses: ModelResponse[],
-  ratings: Record<string, Rating>,
-): string[] {
-  return responses
-    .map((resp, index) => ({id: resp.id, index, r: ratings[resp.id]}))
-    .sort((x, y) => {
-      const cx = x.r.isCorrect ? 1 : 0;
-      const cy = y.r.isCorrect ? 1 : 0;
-      if (cx !== cy) return cy - cx;
-      const diff = total(y.r) - total(x.r);
-      return diff !== 0 ? diff : x.index - y.index;
-    })
-    .map(x => x.id);
+export function compareRatings(a: Rating, b: Rating): number {
+  const ca = a.isCorrect ? 1 : 0;
+  const cb = b.isCorrect ? 1 : 0;
+  if (ca !== cb) return ca - cb;
+  return total(a) - total(b);
 }
 
-/** Runs of two or more responses that the ratings cannot separate. */
-export function tieGroups(
+export type Mismatch = {
+  /** The response the teacher ranked higher. */
+  above: string;
+  /** The response the teacher ranked lower, though it rated higher. */
+  below: string;
+};
+
+/**
+ * Every pair the teacher ordered against their own ratings. Ties in ratings
+ * are never flagged: any order between them is consistent.
+ */
+export function findMismatches(
   order: string[],
   ratings: Record<string, Rating>,
-): string[][] {
-  const groups: string[][] = [];
-  const keyOf = (id: string) =>
-    `${ratings[id].isCorrect ? 1 : 0}:${total(ratings[id])}`;
-  const byKey = new Map<string, string[]>();
-  for (const id of order) {
-    const key = keyOf(id);
-    byKey.set(key, [...(byKey.get(key) ?? []), id]);
+): Mismatch[] {
+  const out: Mismatch[] = [];
+  for (let i = 0; i < order.length; i++) {
+    for (let j = i + 1; j < order.length; j++) {
+      if (compareRatings(ratings[order[j]], ratings[order[i]]) > 0) {
+        out.push({above: order[i], below: order[j]});
+      }
+    }
   }
-  for (const ids of byKey.values()) {
-    if (ids.length > 1) groups.push(ids);
-  }
-  return groups;
+  return out;
 }
 
-export const groupKey = (ids: string[]) => [...ids].sort().join('+');
-
-/** Ratings signature, so the suggestion is rebuilt only when ratings change. */
-export const ratingsSignature = (ratings: Record<string, Rating>) =>
-  Object.entries(ratings)
-    .map(([id, r]) => `${id}:${r.isCorrect}:${r.reasoning}:${r.clarity}`)
-    .join('|');
+/**
+ * Shuffle the responses for this teacher, then letter them in the order shown,
+ * so no model is always read first or always called "Response A".
+ */
+export function shuffleForTeacher(responses: ModelResponse[]): ModelResponse[] {
+  const copy = [...responses];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.map((r, i) => ({
+    ...r,
+    label: `Response ${String.fromCharCode(65 + i)}`,
+  }));
+}
 
 export function moveItem(order: string[], key: string, to: number): string[] {
   const next = order.filter(id => id !== key);

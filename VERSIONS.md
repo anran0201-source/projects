@@ -1,5 +1,21 @@
 # Versions
 
+## v3 — 2026-12-14
+
+Blind ranking, to remove the anchoring bias of a suggested order built from the scores.
+
+- Three steps: Rate responses → Rank → Review & explain
+- Responses are shuffled per teacher and lettered in the order shown
+- Rank: scores hidden. "Which response is best?", then "Which is best of the rest?":
+  every place is an active pick (the last fills itself). Teachers see their own notes,
+  can unrank or drag to adjust, and can read any response in the side panel
+- Review & explain: ratings revealed beside the ranking. Pairs ranked against the
+  teacher's own ratings are explained in plain words ("Ranked above Response C, but you
+  marked Response C correct…"), framed as valuable, not wrong; agreeing rows get a ✓
+- Reason prompts adapt: "What made it better than…" / "What held it back behind…"
+- "Edit rating" on each row jumps to that response and returns with "Back to review"
+- Reordering after the reveal is tracked (not shown) as a measure of score anchoring
+
 ## v2 — 2026-12-14
 
 Two rounds of feedback applied to v1.
