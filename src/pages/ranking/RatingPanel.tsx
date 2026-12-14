@@ -12,7 +12,6 @@ import {CLARITY_SCALE, REASONING_SCALE} from './data';
 import type {Rating} from './logic';
 
 type Props = {
-  responseLabel: string;
   rating: Rating;
   onChange: (rating: Rating) => void;
   /** Show "required" errors on empty fields (after a blocked Next). */
@@ -38,7 +37,6 @@ function ScaleField({
       label={label}
       inputID={id}
       isGroupLabel
-      isRequired
       status={
         showError && value === null
           ? {type: 'error', message: `Choose a ${label.toLowerCase()} score.`}
@@ -65,62 +63,56 @@ function ScaleField({
   );
 }
 
-export function RatingPanel({responseLabel, rating, onChange, showErrors}: Props) {
+export function RatingPanel({rating, onChange, showErrors}: Props) {
   const correctID = useId();
   const set = (patch: Partial<Rating>) => onChange({...rating, ...patch});
 
   return (
-    <VStack gap={5}>
-      <VStack gap={1}>
-        <Text weight="semibold">Rate {responseLabel}</Text>
-        <Text type="supporting" color="secondary">
-          Judge this response on its own. You'll compare and rank them next.
-        </Text>
-      </VStack>
-      <FormLayout>
-        <Field
+    // Required is the default, so only the one optional field is marked.
+    <FormLayout defaultOptionality="required">
+      <Field
+        label="Is the final answer correct?"
+        inputID={correctID}
+        isGroupLabel
+        status={
+          showErrors && rating.isCorrect === null
+            ? {type: 'error', message: 'Choose yes or no.'}
+            : undefined
+        }>
+        <SegmentedControl
           label="Is the final answer correct?"
-          inputID={correctID}
-          isGroupLabel
-          isRequired
-          status={
-            showErrors && rating.isCorrect === null
-              ? {type: 'error', message: 'Choose yes or no.'}
-              : undefined
-          }>
-          <SegmentedControl
-            label="Is the final answer correct?"
-            layout="fill"
-            value={rating.isCorrect === null ? '' : rating.isCorrect ? 'yes' : 'no'}
-            onChange={v => set({isCorrect: v === 'yes'})}>
-            <SegmentedControlItem value="yes" label="Yes" />
-            <SegmentedControlItem value="no" label="No" />
-          </SegmentedControl>
-        </Field>
-        <ScaleField
-          label="Reasoning quality"
-          scale={REASONING_SCALE}
-          value={rating.reasoning}
-          onChange={v => set({reasoning: v})}
-          showError={showErrors}
-        />
-        <ScaleField
-          label="Pedagogical clarity"
-          scale={CLARITY_SCALE}
-          value={rating.clarity}
-          onChange={v => set({clarity: v})}
-          showError={showErrors}
-        />
-        <TextArea
-          label="Notes"
-          isOptional
-          description="Anything you noticed. These carry over to your ranking explanation."
-          placeholder="e.g. Sign error in step 7"
-          value={rating.notes}
-          onChange={notes => set({notes})}
-          rows={3}
-        />
-      </FormLayout>
-    </VStack>
+          layout="fill"
+          value={
+            rating.isCorrect === null ? '' : rating.isCorrect ? 'yes' : 'no'
+          }
+          onChange={v => set({isCorrect: v === 'yes'})}>
+          <SegmentedControlItem value="yes" label="Yes" />
+          <SegmentedControlItem value="no" label="No" />
+        </SegmentedControl>
+      </Field>
+      <ScaleField
+        label="Reasoning quality"
+        scale={REASONING_SCALE}
+        value={rating.reasoning}
+        onChange={v => set({reasoning: v})}
+        showError={showErrors}
+      />
+      <ScaleField
+        label="Pedagogical clarity"
+        scale={CLARITY_SCALE}
+        value={rating.clarity}
+        onChange={v => set({clarity: v})}
+        showError={showErrors}
+      />
+      <TextArea
+        label="Notes"
+        isOptional
+        description="Anything you noticed. These carry over to your ranking explanation."
+        placeholder="e.g. Sign error in step 7"
+        value={rating.notes}
+        onChange={notes => set({notes})}
+        rows={3}
+      />
+    </FormLayout>
   );
 }

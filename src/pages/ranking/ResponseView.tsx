@@ -1,5 +1,6 @@
 import {Card} from '@astryxdesign/core/Card';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
+import {Divider} from '@astryxdesign/core/Divider';
 import {InfoTip} from '@astryxdesign/core/InfoTip';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
@@ -52,10 +53,23 @@ export function ResponseView({response}: {response: ModelResponse}) {
               content="The model ran a short computer program to help with the math. Below is the code it ran and the result it got back. You don't need to read the code: judge the math in its final answer."
             />
           </HStack>
-          <CodeBlock code={call.code} language="python" hasLanguageLabel={false} />
-          <Text type="supporting" color="secondary">
-            Output: {call.output}
-          </Text>
+          <Card padding={0}>
+            <CodeBlock
+              code={call.code}
+              language="python"
+              hasLanguageLabel={false}
+              hasCopyButton={false}
+              container="section"
+              width="100%"
+            />
+            <Divider />
+            <CodeBlock
+              code={`Output: ${call.output}`}
+              hasCopyButton={false}
+              container="section"
+              width="100%"
+            />
+          </Card>
         </VStack>
       ))}
 

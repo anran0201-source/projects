@@ -14,7 +14,7 @@
  */
 
 import {useMemo, useState, type CSSProperties} from 'react';
-import {PartyPopper, X} from 'lucide-react';
+import {ChevronLeft, ChevronRight, PartyPopper, X} from 'lucide-react';
 import {AppShell} from '@astryxdesign/core/AppShell';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
@@ -262,9 +262,27 @@ export default function TrajectoryRankingPage() {
           <StackItem size="fill">
             <Heading level={2}>{current.label}</Heading>
           </StackItem>
-          <Text color="secondary" hasTabularNumbers>
-            {respIndex + 1} of {RESPONSES.length}
-          </Text>
+          <HStack gap={1} vAlign="center">
+            <Button
+              label="Previous response"
+              variant="ghost"
+              isIconOnly
+              icon={<Icon icon={ChevronLeft} size="md" />}
+              isDisabled={respIndex === 0}
+              onClick={goBack}
+            />
+            <Text color="secondary" hasTabularNumbers>
+              {respIndex + 1} of {RESPONSES.length}
+            </Text>
+            <Button
+              label="Next response"
+              variant="ghost"
+              isIconOnly
+              icon={<Icon icon={ChevronRight} size="md" />}
+              isDisabled={isLastResponse}
+              onClick={goNext}
+            />
+          </HStack>
         </HStack>
         <ResponseView key={current.id} response={current} />
       </VStack>
@@ -275,7 +293,6 @@ export default function TrajectoryRankingPage() {
     <LayoutPanel width={400} hasDivider padding={5} label="Rating">
       <RatingPanel
         key={current.id}
-        responseLabel={current.label}
         rating={ratings[current.id]}
         onChange={r => setRatings(prev => ({...prev, [current.id]: r}))}
         showErrors={attemptedIds.has(current.id)}
@@ -362,7 +379,6 @@ export default function TrajectoryRankingPage() {
                   <TextArea
                     label={`Why is it ranked #${i + 1}?`}
                     description={reasonPrompt(id)}
-                    isRequired
                     rows={2}
                     value={reason}
                     onFocus={() => setSelectedId(id)}

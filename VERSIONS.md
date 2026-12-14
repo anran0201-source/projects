@@ -1,5 +1,16 @@
 # Versions
 
+## v3 — 2026-12-14
+
+Feedback round 2 applied to v2.
+
+- Tool call output now sits inside the code card; no copy button
+- Rating panel: removed the "Rate Response A" heading and subtitle; only "Optional" is
+  labelled (required stays the default for screen readers)
+- Rank & explain: removed the "Required" labels on the reason boxes
+- ‹ 1 of 3 › arrows next to the response heading, so teachers can move between responses
+  at any time, including after going back from ranking
+
 ## v2 — 2026-12-14
 
 Feedback round 1 applied to v1.
