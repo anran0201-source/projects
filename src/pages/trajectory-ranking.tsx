@@ -22,7 +22,6 @@ import {AppShell} from '@astryxdesign/core/AppShell';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
-import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Field} from '@astryxdesign/core/Field';
 import {FormLayout} from '@astryxdesign/core/FormLayout';
@@ -317,11 +316,12 @@ export default function TrajectoryRankingPage() {
           your earlier picks don't already settle.
         </Text>
       </VStack>
-      <Collapsible
-        defaultIsOpen={false}
-        trigger={<Text weight="medium">Task: solve {TASK.prompt.equation}</Text>}>
-        <TaskPrompt />
-      </Collapsible>
+      <VStack gap={2}>
+        <Heading level={2}>Task</Heading>
+        <Card variant="blue" padding={4}>
+          <TaskPrompt />
+        </Card>
+      </VStack>
       <Grid columns={2} gap={5}>
         {[...pair]
           .sort((a, b) => labelOf(a).localeCompare(labelOf(b)))

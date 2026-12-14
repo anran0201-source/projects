@@ -76,16 +76,18 @@ export function ResponseView({response}: {response: ModelResponse}) {
       {response.steps.length > 0 && (
         <VStack gap={2}>
           <Heading level={3}>Working</Heading>
-          <List hasDividers>
-            {response.steps.map(step => (
-              <ListItem
-                key={step.title}
-                align="start"
-                label={<Text weight="medium">{step.title}</Text>}
-                description={<MathText text={step.body} />}
-              />
-            ))}
-          </List>
+          <Card padding={2}>
+            <List hasDividers>
+              {response.steps.map(step => (
+                <ListItem
+                  key={step.title}
+                  align="start"
+                  label={<Text weight="medium">{step.title}</Text>}
+                  description={<MathText text={step.body} />}
+                />
+              ))}
+            </List>
+          </Card>
         </VStack>
       )}
 

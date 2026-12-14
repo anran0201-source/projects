@@ -16,6 +16,8 @@ Keeps v2's two stages: Rate responses → Rank & explain.
   plain words, framed as valuable rather than wrong, and only those need a note
   (with the original comparison note shown for context)
 - "Edit rating" on each ranked response returns with "Back to ranking"
+- Comparison page shows the task as on the rating page (heading + blue card); a
+  response's step-by-step "Working" sits in a bordered box like its other parts
 
 ## v2 — 2026-12-14
 
