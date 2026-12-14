@@ -1,29 +1,21 @@
 # Versions
 
-## v3 — 2026-12-14
-
-Feedback round 2 applied to v2.
-
-- Tool call output now sits inside the code card; no copy button
-- Rating panel: removed the "Rate Response A" heading and subtitle; only "Optional" is
-  labelled (required stays the default for screen readers)
-- Rank & explain: removed the "Required" labels on the reason boxes
-- ‹ 1 of 3 › arrows next to the response heading, so teachers can move between responses
-  at any time, including after going back from ranking
-
 ## v2 — 2026-12-14
 
-Feedback round 1 applied to v1.
+Two rounds of feedback applied to v1.
 
-- "Read the task" step removed: teachers know what a good answer looks like.
-  The task now sits above the response on the rating page
-- Rating page shows one response at a time with "1 of 3", no tabs and no repeated
-  task line. Teachers must rate a response before moving to the next; Previous is always allowed
-- Tool calls show the original code and output under "Tool call: Python", with a
-  help tip that explains it in plain language
-- Rank and Explain & submit are now one page: each ranked row has its "why" box,
-  and clicking a row shows that response in a side panel (opens on #1)
-- Flow is now two steps: Rate responses → Rank & explain
+- Two-step flow: Rate responses → Rank & explain. The "Read the task" step is gone;
+  the task sits above the response on the rating page
+- One response at a time with a "1 of 3" counter (no tabs). Teachers must rate a
+  response before moving to the next; the footer's Previous/Next move between them
+- Tool calls show the original code with its output inside the same card (no copy
+  button), titled "Tool call: Python" with a plain-language help tip
+- Rating panel shows only the questions; only "Optional" is labelled (required stays
+  the default for screen readers)
+- Rank and explain on one page: each ranked row has its "why" box. Clicking a row opens
+  that response in a side panel, which starts closed
+- No "Required" labels on the reason boxes; Submit still checks they're filled
+- Save & exit moved to the left of the bottom navigation bar
 
 ## v1 — 2026-12-14
 

@@ -7,14 +7,15 @@
  *   2. Rank & explain    a suggested order built from the ratings (correct
  *                        first, then reasoning + clarity) with a "why" box on
  *                        every row; clicking a row shows that response in the
- *                        side panel. Ties must be settled before submitting.
+ *                        side panel (closed until a row is clicked). Ties
+ *                        must be settled before submitting.
  *
  * Built on the Astryx form-wizard template: horizontal Stepper pinned in the
  * header, Back / Next pinned in the footer, validation on leave.
  */
 
 import {useMemo, useState, type CSSProperties} from 'react';
-import {ChevronLeft, ChevronRight, PartyPopper, X} from 'lucide-react';
+import {PartyPopper, X} from 'lucide-react';
 import {AppShell} from '@astryxdesign/core/AppShell';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
@@ -135,7 +136,7 @@ export default function TrajectoryRankingPage() {
       setResolvedTies(new Set());
       setMovedIds(new Set());
       setSuggestedFor(sig);
-      setSelectedId(next[0]);
+      setSelectedId(null);
     }
     // Seed each reason with the teacher's notes from rating, once.
     setReasons(prev => {
@@ -262,27 +263,9 @@ export default function TrajectoryRankingPage() {
           <StackItem size="fill">
             <Heading level={2}>{current.label}</Heading>
           </StackItem>
-          <HStack gap={1} vAlign="center">
-            <Button
-              label="Previous response"
-              variant="ghost"
-              isIconOnly
-              icon={<Icon icon={ChevronLeft} size="md" />}
-              isDisabled={respIndex === 0}
-              onClick={goBack}
-            />
-            <Text color="secondary" hasTabularNumbers>
-              {respIndex + 1} of {RESPONSES.length}
-            </Text>
-            <Button
-              label="Next response"
-              variant="ghost"
-              isIconOnly
-              icon={<Icon icon={ChevronRight} size="md" />}
-              isDisabled={isLastResponse}
-              onClick={goNext}
-            />
-          </HStack>
+          <Text color="secondary" hasTabularNumbers>
+            {respIndex + 1} of {RESPONSES.length}
+          </Text>
         </HStack>
         <ResponseView key={current.id} response={current} />
       </VStack>
@@ -310,7 +293,7 @@ export default function TrajectoryRankingPage() {
           We've put the responses in a suggested order from your ratings:
           correct answers first, then by reasoning + clarity. Drag the handles
           to change it, and say why each one sits where it does. Click a row to
-          read that response.
+          read that response beside the list.
         </Text>
       </VStack>
 
@@ -381,7 +364,6 @@ export default function TrajectoryRankingPage() {
                     description={reasonPrompt(id)}
                     rows={2}
                     value={reason}
-                    onFocus={() => setSelectedId(id)}
                     onChange={v => setReasons(prev => ({...prev, [id]: v}))}
                     status={
                       triedSubmit && reason.trim().length < MIN_REASON_LENGTH
@@ -480,18 +462,6 @@ export default function TrajectoryRankingPage() {
                     <Heading level={1}>{TASK.title}</Heading>
                   </VStack>
                 </StackItem>
-                {!isSubmitted && (
-                  <Button
-                    label="Save & exit"
-                    variant="ghost"
-                    onClick={() =>
-                      showToast({
-                        body: 'Demo: your progress would be saved here',
-                        uniqueID: 'save-exit',
-                      })
-                    }
-                  />
-                )}
               </HStack>
               <Stepper
                 activeStep={isSubmitted ? STEPS.length : step}
@@ -523,11 +493,23 @@ export default function TrajectoryRankingPage() {
             <LayoutFooter>
               <HStack wrap="wrap" gap={3} vAlign="center">
                 <StackItem size="fill" style={footerZone}>
-                  {footerMessage && (
-                    <Text type="supporting" color="secondary">
-                      {footerMessage}
-                    </Text>
-                  )}
+                  <HStack gap={3} vAlign="center" wrap="wrap">
+                    <Button
+                      label="Save & exit"
+                      variant="ghost"
+                      onClick={() =>
+                        showToast({
+                          body: 'Demo: your progress would be saved here',
+                          uniqueID: 'save-exit',
+                        })
+                      }
+                    />
+                    {footerMessage && (
+                      <Text type="supporting" color="secondary">
+                        {footerMessage}
+                      </Text>
+                    )}
+                  </HStack>
                 </StackItem>
                 <Text type="supporting" color="secondary">
                   Step {step + 1} of {STEPS.length}
