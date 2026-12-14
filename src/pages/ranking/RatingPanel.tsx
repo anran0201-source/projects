@@ -7,7 +7,6 @@ import {
 } from '@astryxdesign/core/SegmentedControl';
 import {VStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
-import {TextArea} from '@astryxdesign/core/TextArea';
 import {CLARITY_SCALE, REASONING_SCALE} from './data';
 import type {Rating} from './logic';
 
@@ -68,7 +67,7 @@ export function RatingPanel({rating, onChange, showErrors}: Props) {
   const set = (patch: Partial<Rating>) => onChange({...rating, ...patch});
 
   return (
-    // Required is the default, so only the one optional field is marked.
+    // Every field is required, so none needs a marker.
     <FormLayout defaultOptionality="required">
       <Field
         label="Is the final answer correct?"
@@ -103,15 +102,6 @@ export function RatingPanel({rating, onChange, showErrors}: Props) {
         value={rating.clarity}
         onChange={v => set({clarity: v})}
         showError={showErrors}
-      />
-      <TextArea
-        label="Notes"
-        isOptional
-        description="Anything you noticed. These carry over to your ranking explanation."
-        placeholder="e.g. Sign error in step 7"
-        value={rating.notes}
-        onChange={notes => set({notes})}
-        rows={3}
       />
     </FormLayout>
   );

@@ -1,18 +1,19 @@
 /**
- * Trajectory ranking — the annotator flow, end to end (v3: blind ranking).
+ * Trajectory ranking — the annotator flow, end to end (v3: pairwise ranking).
  *
- *   1. Rate responses      the task sits above one response at a time; rate
- *                          it before moving on: correct? reasoning 1–5,
- *                          clarity 1–5, optional notes
- *   2. Rank (blind)        scores hidden. "Which is best?", then "Which is
- *                          best of the rest?" — every place is an active
- *                          choice, so there is no default order to anchor on
- *   3. Review & explain    the ratings are revealed beside the ranking; pairs
- *                          ranked against the teacher's own ratings are
- *                          flagged as worth explaining, not as errors
+ *   1. Rate responses     the task sits above one response at a time; rate it
+ *                         before moving on: correct? reasoning 1–5, clarity 1–5
+ *   2. Rank & explain     a. Compare: two responses side by side, scores
+ *                            hidden. Pick the better one and say why. Pairs
+ *                            come from binary insertion, so orders already
+ *                            implied by earlier answers are never asked.
+ *                         b. Review: the ranking the comparisons produced, with
+ *                            ratings revealed. Pairs ranked against the
+ *                            teacher's own ratings are flagged for a note —
+ *                            the most valuable input, not an error.
  *
- * Responses are shuffled per teacher (and lettered in the order shown), and
- * model names are never shown. Built on the Astryx form-wizard template.
+ * Responses are shuffled per teacher and lettered in the order shown; model
+ * names are never shown. Built on the Astryx form-wizard template.
  */
 
 import {useMemo, useState, type CSSProperties} from 'react';
@@ -21,7 +22,11 @@ import {AppShell} from '@astryxdesign/core/AppShell';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {Field} from '@astryxdesign/core/Field';
+import {FormLayout} from '@astryxdesign/core/FormLayout';
+import {Grid} from '@astryxdesign/core/Grid';
 import {Icon} from '@astryxdesign/core/Icon';
 import {
   Layout,
@@ -31,31 +36,36 @@ import {
   LayoutPanel,
 } from '@astryxdesign/core/Layout';
 import {List, ListItem} from '@astryxdesign/core/List';
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from '@astryxdesign/core/SegmentedControl';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {Step, Stepper} from '@astryxdesign/core/Stepper';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {Token} from '@astryxdesign/core/Token';
 import {useToast} from '@astryxdesign/core/Toast';
-import {createReorderable} from '@astryxdesign/core';
 import {RESPONSES, TASK} from './ranking/data';
 import {
   EMPTY_RATING,
   MIN_REASON_LENGTH,
+  answer,
   findMismatches,
   isRated,
-  moveItem,
+  isSorted,
+  maxComparisons,
+  nextPair,
   shuffleForTeacher,
+  startSorter,
+  type Mismatch,
   type Rating,
+  type Sorter,
 } from './ranking/logic';
 import {RatingPanel} from './ranking/RatingPanel';
 import {ResponseView, TaskPrompt} from './ranking/ResponseView';
 
-const STEPS = [
-  {label: 'Rate responses'},
-  {label: 'Rank'},
-  {label: 'Review & explain'},
-];
+const STEPS = [{label: 'Rate responses'}, {label: 'Rank & explain'}];
 
 const footerZone: CSSProperties = {flexBasis: 0};
 const footerActionsZone: CSSProperties = {flexBasis: 0, minWidth: 'fit-content'};
@@ -63,8 +73,15 @@ const footerActionsZone: CSSProperties = {flexBasis: 0, minWidth: 'fit-content'}
 const freshRatings = () =>
   Object.fromEntries(RESPONSES.map(r => [r.id, EMPTY_RATING]));
 
-/** First line of a response's answer: enough to recognise it, no scores. */
-const preview = (text: string) => text.split('\n').find(l => l.trim()) ?? '';
+/** One answered comparison, with the sorter state it was asked from. */
+type Comparison = {
+  before: Sorter;
+  pair: [string, string];
+  winner: string;
+  note: string;
+};
+
+const pairKey = (m: Mismatch) => `${m.above}>${m.below}`;
 
 export default function TrajectoryRankingPage() {
   const showToast = useToast();
@@ -72,83 +89,85 @@ export default function TrajectoryRankingPage() {
   // Shuffled once per teacher (here: per page load / restart).
   const [responses, setResponses] = useState(() => shuffleForTeacher(RESPONSES));
   const labelOf = (id: string) => responses.find(r => r.id === id)?.label ?? id;
+  const responseOf = (id: string) => responses.find(r => r.id === id)!;
 
   const [step, setStep] = useState(0);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  // Step 1 — ratings, one response at a time
+  // Stage 1 — ratings, one response at a time
   const [respIndex, setRespIndex] = useState(0);
   const [ratings, setRatings] = useState<Record<string, Rating>>(freshRatings);
   const [attemptedIds, setAttemptedIds] = useState<ReadonlySet<string>>(new Set());
-  // Set when "Edit rating" was used from the review step, to return there.
   const [isEditingFromReview, setIsEditingFromReview] = useState(false);
 
-  // Step 2 — blind ranking: picked responses, best first
-  const [ranked, setRanked] = useState<string[]>([]);
-  const [triedDoneRanking, setTriedDoneRanking] = useState(false);
+  // Stage 2a — pairwise comparisons
+  const [sorter, setSorter] = useState<Sorter>(() =>
+    startSorter(responses.map(r => r.id)),
+  );
+  const [history, setHistory] = useState<Comparison[]>([]);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [triedCompare, setTriedCompare] = useState(false);
 
-  // Step 3 — review & explain
-  const [reasons, setReasons] = useState<Record<string, string>>({});
+  // Stage 2b — review against ratings
+  const [mismatchNotes, setMismatchNotes] = useState<Record<string, string>>({});
   const [triedSubmit, setTriedSubmit] = useState(false);
-  // Not shown: whether the order changed after scores were revealed. Worth
-  // logging, as a measure of how much the scores pull on the ranking.
-  const [, setReorderedAfterReveal] = useState(false);
-
   const [viewingId, setViewingId] = useState<string | null>(null);
 
   // ── Derived ────────────────────────────────────────────────────────────────
 
   const current = responses[respIndex];
   const isLastResponse = respIndex === responses.length - 1;
-  const pool = responses.filter(r => !ranked.includes(r.id));
-  const mismatches = useMemo(
-    () => findMismatches(ranked, ratings),
-    [ranked, ratings],
-  );
-  const missingReasons = ranked.filter(
-    id => (reasons[id] ?? '').trim().length < MIN_REASON_LENGTH,
-  );
 
-  const rankReorderable = useMemo(
-    () =>
-      createReorderable({
-        onReorder: ({key, to}) => setRanked(prev => moveItem(prev, String(key), to)),
-      }),
-    [],
+  const pair = nextPair(sorter);
+  const isReviewing = isSorted(sorter);
+  const ranking = sorter.ranked;
+  const mismatches = useMemo(
+    () => (isReviewing ? findMismatches(ranking, ratings) : []),
+    [isReviewing, ranking, ratings],
   );
-  const reviewReorderable = useMemo(
-    () =>
-      createReorderable({
-        onReorder: ({key, to}) => {
-          setRanked(prev => moveItem(prev, String(key), to));
-          setReorderedAfterReveal(true);
-        },
-      }),
-    [],
+  const missingMismatchNotes = mismatches.filter(
+    m => (mismatchNotes[pairKey(m)] ?? '').trim().length < MIN_REASON_LENGTH,
   );
+  const compareError =
+    choice === null
+      ? 'Choose the better response.'
+      : note.trim().length < MIN_REASON_LENGTH
+        ? 'Say briefly why it is better.'
+        : null;
+
+  /** What the teacher said when they compared these two directly, if they did. */
+  const directNote = (a: string, b: string) =>
+    history.find(
+      h => (h.pair[0] === a && h.pair[1] === b) || (h.pair[0] === b && h.pair[1] === a),
+    );
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
-  const goToStep = (index: number) => {
+  const goToRanking = () => {
     setViewingId(null);
-    if (index === 2) {
-      // Seed each reason with the teacher's notes from rating, once.
-      setReasons(prev => {
-        const next = {...prev};
-        for (const r of responses) {
-          if (next[r.id] === undefined) next[r.id] = ratings[r.id].notes;
-        }
-        return next;
-      });
-    }
-    setStep(index);
+    setStep(1);
   };
 
-  const pick = (id: string) => {
-    const next = [...ranked, id];
-    // With one response left, its place is decided: fill it in.
-    const rest = responses.filter(r => !next.includes(r.id));
-    setRanked(rest.length === 1 ? [...next, rest[0].id] : next);
+  const submitComparison = () => {
+    setTriedCompare(true);
+    if (compareError || !pair || choice === null) return;
+    setHistory(prev => [...prev, {before: sorter, pair, winner: choice, note}]);
+    setSorter(answer(sorter, choice));
+    setChoice(null);
+    setNote('');
+    setTriedCompare(false);
+  };
+
+  /** Step back one comparison, restoring what was chosen and written. */
+  const undoComparison = () => {
+    const last = history[history.length - 1];
+    if (!last) return;
+    setHistory(prev => prev.slice(0, -1));
+    setSorter(last.before);
+    setChoice(last.winner);
+    setNote(last.note);
+    setViewingId(null);
   };
 
   const goNext = () => {
@@ -159,66 +178,59 @@ export default function TrajectoryRankingPage() {
       }
       if (isEditingFromReview) {
         setIsEditingFromReview(false);
-        return goToStep(2);
+        return goToRanking();
       }
-      if (isLastResponse) return goToStep(1);
+      if (isLastResponse) return goToRanking();
       return setRespIndex(i => i + 1);
     }
-    if (step === 1) {
-      setTriedDoneRanking(true);
-      if (pool.length === 0) goToStep(2);
-      return;
-    }
+    if (!isReviewing) return submitComparison();
     setTriedSubmit(true);
-    if (missingReasons.length === 0) setIsSubmitted(true);
+    if (missingMismatchNotes.length === 0) setIsSubmitted(true);
   };
 
   const goBack = () => {
     if (step === 0) return setRespIndex(i => Math.max(0, i - 1));
-    if (step === 1) {
-      setRespIndex(responses.length - 1);
-      return goToStep(0);
-    }
-    goToStep(1);
+    if (history.length > 0) return undoComparison();
+    setRespIndex(responses.length - 1);
+    setStep(0);
   };
 
   const goTo = (index: number) => {
-    if (index <= step) {
+    if (index === 0) {
       setIsEditingFromReview(false);
-      return goToStep(index);
+      return setStep(0);
     }
     const firstUnrated = responses.findIndex(r => !isRated(ratings[r.id]));
     if (firstUnrated !== -1) {
       setRespIndex(firstUnrated);
       setAttemptedIds(prev => new Set(prev).add(responses[firstUnrated].id));
-      return goToStep(0);
+      return setStep(0);
     }
-    if (index === 2 && pool.length > 0) {
-      setTriedDoneRanking(true);
-      return goToStep(1);
-    }
-    goToStep(index);
+    goToRanking();
   };
 
   const editRating = (id: string) => {
     setRespIndex(responses.findIndex(r => r.id === id));
     setIsEditingFromReview(true);
-    goToStep(0);
+    setStep(0);
   };
 
   const restart = () => {
-    setResponses(shuffleForTeacher(RESPONSES));
+    const shuffled = shuffleForTeacher(RESPONSES);
+    setResponses(shuffled);
     setStep(0);
     setIsSubmitted(false);
     setRespIndex(0);
     setRatings(freshRatings());
     setAttemptedIds(new Set());
     setIsEditingFromReview(false);
-    setRanked([]);
-    setTriedDoneRanking(false);
-    setReasons({});
+    setSorter(startSorter(shuffled.map(r => r.id)));
+    setHistory([]);
+    setChoice(null);
+    setNote('');
+    setTriedCompare(false);
+    setMismatchNotes({});
     setTriedSubmit(false);
-    setReorderedAfterReveal(false);
     setViewingId(null);
   };
 
@@ -246,24 +258,10 @@ export default function TrajectoryRankingPage() {
     if (b.isCorrect !== w.isCorrect) {
       return `you marked ${labelOf(better)} correct and ${labelOf(worse)} incorrect`;
     }
-    return `you rated ${labelOf(better)} higher (${b.reasoning} + ${b.clarity} vs ${w.reasoning} + ${w.clarity})`;
+    return `you rated ${labelOf(better)} higher (reasoning ${b.reasoning} vs ${w.reasoning}, clarity ${b.clarity} vs ${w.clarity})`;
   };
 
-  const reasonPrompt = (id: string) => {
-    const above = mismatches.filter(m => m.above === id).map(m => m.below);
-    const below = mismatches.filter(m => m.below === id).map(m => m.above);
-    if (above.length) {
-      return `What made it better than ${above.map(labelOf).join(' and ')}, despite your ratings?`;
-    }
-    if (below.length) {
-      return `What held it back behind ${below.map(labelOf).join(' and ')}, despite your ratings?`;
-    }
-    return ranked.indexOf(id) === 0
-      ? 'What makes it the best of the set?'
-      : 'What puts it here relative to the ones above and below?';
-  };
-
-  // ── Step 1: rate ───────────────────────────────────────────────────────────
+  // ── Stage 1: rate ──────────────────────────────────────────────────────────
 
   const rateStep = (
     <VStack gap={6}>
@@ -298,152 +296,106 @@ export default function TrajectoryRankingPage() {
     </LayoutPanel>
   );
 
-  // ── Step 2: rank, blind ────────────────────────────────────────────────────
+  // ── Stage 2a: compare ──────────────────────────────────────────────────────
 
-  const nextPlace = ranked.length + 1;
+  const upTo = maxComparisons(responses.length);
 
-  const rankStep = (
-    <VStack gap={6}>
+  const compareStep = pair && (
+    <VStack gap={5}>
       <VStack gap={1}>
-        <Heading level={2}>Rank the responses</Heading>
+        <HStack gap={3} vAlign="center">
+          <StackItem size="fill">
+            <Heading level={2}>Which response is better?</Heading>
+          </StackItem>
+          <Text color="secondary" hasTabularNumbers>
+            Comparison {history.length + 1} of up to {upTo}
+          </Text>
+        </HStack>
         <Text type="supporting" color="secondary">
-          Pick the best response first, then the best of the rest. Your scores
-          are hidden for now, so you can judge each response as a whole. Click
-          a response to read it again.
+          Read both and pick the better one overall. Your scores are hidden for
+          now, so you can judge each pair on its own. We only ask about pairs
+          your earlier picks don't already settle.
         </Text>
       </VStack>
-
-      <VStack gap={2}>
-        <Heading level={3}>Your ranking</Heading>
-        {ranked.length > 0 && (
-          <List hasDividers reorderable={rankReorderable}>
-            {ranked.map((id, i) => (
-              <ListItem
-                key={id}
-                itemKey={id}
-                isSelected={viewingId === id}
-                onClick={() => setViewingId(id)}
-                startContent={
-                  <Text type="large" weight="semibold" hasTabularNumbers>
-                    {`#${i + 1}`}
-                  </Text>
-                }
-                label={<Text weight="semibold">{labelOf(id)}</Text>}
-                description={
-                  ratings[id].notes
-                    ? `Your note: ${ratings[id].notes}`
-                    : preview(responses.find(r => r.id === id)!.finalAnswer)
-                }
-                endContent={
-                  <Button
-                    label={`Unrank ${labelOf(id)}`}
-                    variant="ghost"
-                    isIconOnly
-                    icon={<Icon icon={X} size="sm" />}
-                    onClick={() => setRanked(prev => prev.filter(r => r !== id))}
-                  />
-                }
-              />
-            ))}
-          </List>
-        )}
-        {pool.length > 0 && (
-          <List hasDividers>
-            {pool.map((_, i) => (
-              <ListItem
-                key={`slot-${i}`}
-                startContent={
-                  <Text type="large" weight="semibold" color="disabled" hasTabularNumbers>
-                    {`#${nextPlace + i}`}
-                  </Text>
-                }
-                label={<Text color="disabled">Not placed yet</Text>}
-              />
-            ))}
-          </List>
-        )}
-      </VStack>
-
-      {pool.length > 0 && (
-        <VStack gap={2}>
-          <Heading level={3}>
-            {ranked.length === 0 ? 'Which response is best?' : 'Which is best of the rest?'}
-          </Heading>
-          {triedDoneRanking && (
-            <Banner
-              status="error"
-              title="Place every response before moving on."
-              collapsible={false}
-            />
-          )}
-          <List hasDividers>
-            {pool.map(r => (
-              <ListItem
-                key={r.id}
-                isSelected={viewingId === r.id}
-                onClick={() => setViewingId(r.id)}
-                label={<Text weight="semibold">{r.label}</Text>}
-                description={
-                  ratings[r.id].notes
-                    ? `Your note: ${ratings[r.id].notes}`
-                    : preview(r.finalAnswer)
-                }
-                endContent={
-                  <Button
-                    label={`Pick as #${nextPlace}`}
-                    variant="secondary"
-                    onClick={() => pick(r.id)}
-                  />
-                }
-              />
-            ))}
-          </List>
-        </VStack>
-      )}
+      <Collapsible
+        defaultIsOpen={false}
+        trigger={<Text weight="medium">Task: solve {TASK.prompt.equation}</Text>}>
+        <TaskPrompt />
+      </Collapsible>
+      <Grid columns={2} gap={5}>
+        {[...pair]
+          .sort((a, b) => labelOf(a).localeCompare(labelOf(b)))
+          .map(id => (
+            <VStack key={id} gap={4}>
+              <Heading level={2}>{labelOf(id)}</Heading>
+              <ResponseView response={responseOf(id)} />
+            </VStack>
+          ))}
+      </Grid>
     </VStack>
   );
 
-  // ── Step 3: review & explain ───────────────────────────────────────────────
+  const comparePanel = pair && (() => {
+    const [a, b] = [...pair].sort((x, y) => labelOf(x).localeCompare(labelOf(y)));
+    const loser = choice === a ? b : a;
+    return (
+      <LayoutPanel width={400} hasDivider padding={5} label="Comparison">
+        <FormLayout defaultOptionality="required">
+          <Field
+            label="Which is better?"
+            inputID="compare-choice"
+            isGroupLabel
+            status={
+              triedCompare && choice === null
+                ? {type: 'error', message: 'Choose the better response.'}
+                : undefined
+            }>
+            <SegmentedControl
+              label="Which is better?"
+              layout="fill"
+              value={choice ?? ''}
+              onChange={setChoice}>
+              <SegmentedControlItem value={a} label={labelOf(a)} />
+              <SegmentedControlItem value={b} label={labelOf(b)} />
+            </SegmentedControl>
+          </Field>
+          {choice !== null && (
+            <TextArea
+              label={`Why is ${labelOf(choice)} better than ${labelOf(loser)}?`}
+              description="A sentence or two. This is what makes your ranking useful for training."
+              rows={4}
+              value={note}
+              onChange={setNote}
+              status={
+                triedCompare && note.trim().length < MIN_REASON_LENGTH
+                  ? {type: 'error', message: 'Write at least a short sentence.'}
+                  : undefined
+              }
+            />
+          )}
+        </FormLayout>
+      </LayoutPanel>
+    );
+  })();
+
+  // ── Stage 2b: review against ratings ───────────────────────────────────────
 
   const reviewStep = (
-    <VStack gap={5}>
+    <VStack gap={6}>
       <VStack gap={1}>
-        <Heading level={2}>Review and explain</Heading>
+        <Heading level={2}>Your ranking</Heading>
         <Text type="supporting" color="secondary">
-          Here is your ranking with your ratings beside it. Where the two
-          disagree, that is not a mistake: those notes are the most valuable
-          ones, because they show what the scores miss.
+          This is the order your comparisons produced, now shown with your
+          ratings. Click a response to read it again.
         </Text>
       </VStack>
 
-      {mismatches.length > 0 ? (
-        <Banner
-          status="info"
-          title={`Your ranking and your ratings disagree on ${mismatches.length} ${
-            mismatches.length === 1 ? 'pair' : 'pairs'
-          }`}
-          description="Keep your order or change it. Either way, tell us what made the difference."
-          collapsible={false}
-        />
-      ) : (
-        <Banner
-          status="success"
-          title="Your ranking matches your ratings"
-          description="Add a short note on what puts each response in its place."
-          collapsible={false}
-        />
-      )}
-
-      <List hasDividers reorderable={reviewReorderable}>
-        {ranked.map((id, i) => {
-          const reason = reasons[id] ?? '';
-          const outranks = mismatches.filter(m => m.above === id);
-          const outrankedBy = mismatches.filter(m => m.below === id);
-          const agrees = outranks.length === 0 && outrankedBy.length === 0;
+      <List hasDividers>
+        {ranking.map((id, i) => {
+          const wins = history.filter(h => h.winner === id);
           return (
             <ListItem
               key={id}
-              itemKey={id}
               align="start"
               isSelected={viewingId === id}
               onClick={() => setViewingId(id)}
@@ -453,6 +405,19 @@ export default function TrajectoryRankingPage() {
                 </Text>
               }
               label={<Text weight="semibold">{labelOf(id)}</Text>}
+              description={
+                <VStack gap={2}>
+                  <RatingTokens id={id} />
+                  {wins.map(h => {
+                    const other = h.pair[0] === id ? h.pair[1] : h.pair[0];
+                    return (
+                      <Text key={other} type="supporting" color="secondary">
+                        {`Preferred over ${labelOf(other)}: “${h.note.trim()}”`}
+                      </Text>
+                    );
+                  })}
+                </VStack>
+              }
               endContent={
                 <Button
                   label="Edit rating"
@@ -461,56 +426,69 @@ export default function TrajectoryRankingPage() {
                   onClick={() => editRating(id)}
                 />
               }
-              description={
+            />
+          );
+        })}
+      </List>
+
+      {mismatches.length === 0 ? (
+        <Banner
+          status="success"
+          icon={<Icon icon={Check} size="md" />}
+          title="Your ranking matches your ratings"
+          description="Nothing more to add. Submit when you're ready."
+          collapsible={false}
+        />
+      ) : (
+        <VStack gap={4}>
+          <VStack gap={1}>
+            <Heading level={2}>
+              {`Your ranking and ratings disagree on ${mismatches.length} ${
+                mismatches.length === 1 ? 'pair' : 'pairs'
+              }`}
+            </Heading>
+            <Text type="supporting" color="secondary">
+              That's not a mistake. These notes are the most valuable ones,
+              because they show what the scores miss. Keep your ranking, or
+              edit a rating if it no longer fits.
+            </Text>
+          </VStack>
+          {mismatches.map(m => {
+            const key = pairKey(m);
+            const value = mismatchNotes[key] ?? '';
+            const direct = directNote(m.above, m.below);
+            return (
+              <Card key={key} variant="muted" padding={4}>
                 <VStack gap={3}>
-                  <VStack gap={1}>
-                    <RatingTokens id={id} />
-                    {agrees ? (
-                      <HStack gap={1} vAlign="center">
-                        <Icon icon={Check} size="sm" />
-                        <Text type="supporting" color="secondary">
-                          Matches your ratings
-                        </Text>
-                      </HStack>
-                    ) : (
-                      <VStack gap={1}>
-                        {outranks.map(m => (
-                          <Text key={m.below} type="supporting" weight="medium">
-                            {`Ranked above ${labelOf(m.below)}, but ${ratingGap(m.below, id)}.`}
-                          </Text>
-                        ))}
-                        {outrankedBy.map(m => (
-                          <Text key={m.above} type="supporting" weight="medium">
-                            {`Ranked below ${labelOf(m.above)}, but ${ratingGap(id, m.above)}.`}
-                          </Text>
-                        ))}
-                      </VStack>
-                    )}
-                  </VStack>
+                  <Text weight="medium">
+                    {`You ranked ${labelOf(m.above)} above ${labelOf(m.below)}, but ${ratingGap(m.below, m.above)}.`}
+                  </Text>
+                  {direct && (
+                    <Text type="supporting" color="secondary">
+                      {`When you compared them you said: “${direct.note.trim()}”`}
+                    </Text>
+                  )}
                   <TextArea
-                    label={`Why is it ranked #${i + 1}?`}
-                    description={reasonPrompt(id)}
+                    label={`What makes ${labelOf(m.above)} better despite your ratings?`}
                     rows={2}
-                    value={reason}
-                    onChange={v => setReasons(prev => ({...prev, [id]: v}))}
+                    value={value}
+                    onChange={v => setMismatchNotes(prev => ({...prev, [key]: v}))}
                     status={
-                      triedSubmit && reason.trim().length < MIN_REASON_LENGTH
+                      triedSubmit && value.trim().length < MIN_REASON_LENGTH
                         ? {type: 'error', message: 'Write at least a short sentence.'}
                         : undefined
                     }
                   />
                 </VStack>
-              }
-            />
-          );
-        })}
-      </List>
+              </Card>
+            );
+          })}
+        </VStack>
+      )}
     </VStack>
   );
 
-  // ── Side panel: read a response (scores only once revealed) ────────────────
-
-  const viewing = responses.find(r => r.id === viewingId);
+  const viewing = viewingId ? responseOf(viewingId) : undefined;
   const viewPanel = viewing && (
     <LayoutPanel width={560} hasDivider padding={5} label={viewing.label}>
       <VStack gap={4}>
@@ -526,15 +504,7 @@ export default function TrajectoryRankingPage() {
             onClick={() => setViewingId(null)}
           />
         </HStack>
-        {step === 2 ? (
-          <RatingTokens id={viewing.id} />
-        ) : (
-          ratings[viewing.id].notes && (
-            <Text type="supporting" color="secondary">
-              Your note: {ratings[viewing.id].notes}
-            </Text>
-          )
-        )}
+        <RatingTokens id={viewing.id} />
         <ResponseView key={viewing.id} response={viewing} />
       </VStack>
     </LayoutPanel>
@@ -544,7 +514,7 @@ export default function TrajectoryRankingPage() {
     <EmptyState
       icon={<Icon icon={PartyPopper} size="lg" />}
       title="Ranking submitted"
-      description={`Final order: ${ranked.map(labelOf).join(' > ')}. Thank you. Your ratings and explanations are saved with this task.`}
+      description={`Final order: ${ranking.map(labelOf).join(' > ')}. Thank you. Your ratings, comparisons and notes are saved with this task.`}
       actions={
         <HStack gap={2}>
           <Button label="Start over (demo)" variant="secondary" onClick={restart} />
@@ -562,45 +532,72 @@ export default function TrajectoryRankingPage() {
 
   // ── Frame ──────────────────────────────────────────────────────────────────
 
+  const willFinish = choice !== null && isSorted(answer(sorter, choice));
+
   const footerMessage =
     step === 0
       ? attemptedIds.has(current.id) && !isRated(ratings[current.id])
         ? `Rate ${current.label} before moving on.`
         : null
-      : step === 1
-        ? triedDoneRanking && pool.length > 0
-          ? 'Place every response first.'
+      : !isReviewing
+        ? triedCompare
+          ? compareError
           : null
-        : triedSubmit && missingReasons.length > 0
-          ? `Explain the rank of ${missingReasons.map(labelOf).join(', ')}.`
+        : triedSubmit && missingMismatchNotes.length > 0
+          ? 'Add a note for each flagged pair.'
           : null;
 
   const nextLabel =
     step === 0
       ? isEditingFromReview
-        ? 'Back to review'
+        ? 'Back to ranking'
         : isLastResponse
           ? 'Continue to ranking'
           : 'Next response'
-      : step === 1
-        ? 'Done ranking'
+      : !isReviewing
+        ? willFinish
+          ? 'See ranking'
+          : 'Next comparison'
         : 'Submit ranking';
 
   const backLabel =
-    step === 0 ? 'Previous response' : step === 1 ? 'Back to rating' : 'Back to ranking';
+    step === 0
+      ? 'Previous response'
+      : history.length === 0
+        ? 'Back to rating'
+        : !isReviewing
+          ? 'Previous comparison'
+          : 'Back to comparisons';
 
   const stepHasError = (i: number) =>
     i === 0
       ? responses.some(r => attemptedIds.has(r.id) && !isRated(ratings[r.id]))
-      : i === 1
-        ? triedDoneRanking && pool.length > 0
-        : triedSubmit && missingReasons.length > 0;
+      : (!isReviewing && triedCompare && compareError !== null) ||
+        (isReviewing && triedSubmit && missingMismatchNotes.length > 0);
+
+  const content = isSubmitted
+    ? doneState
+    : step === 0
+      ? rateStep
+      : isReviewing
+        ? reviewStep
+        : compareStep;
+
+  const endPanel = isSubmitted
+    ? undefined
+    : step === 0
+      ? ratePanel
+      : isReviewing
+        ? viewPanel || undefined
+        : comparePanel || undefined;
 
   return (
     <AppShell mobileNav={false} variant="surface">
       <Layout
         height="fill"
-        contentWidth={isSubmitted ? 720 : 1280}
+        // Two responses side by side need the extra room; every other view
+        // keeps the v2 width.
+        contentWidth={isSubmitted ? 720 : step === 1 && !isReviewing ? 1440 : 1280}
         padding={5}
         defaultHasDividers
         header={
@@ -631,16 +628,8 @@ export default function TrajectoryRankingPage() {
             </VStack>
           </LayoutHeader>
         }
-        content={
-          <LayoutContent role="main">
-            {isSubmitted
-              ? doneState
-              : [rateStep, rankStep, reviewStep][step]}
-          </LayoutContent>
-        }
-        end={
-          isSubmitted ? undefined : step === 0 ? ratePanel : viewPanel || undefined
-        }
+        content={<LayoutContent role="main">{content}</LayoutContent>}
+        end={endPanel}
         footer={
           isSubmitted ? undefined : (
             <LayoutFooter>
