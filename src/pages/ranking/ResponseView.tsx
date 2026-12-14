@@ -1,8 +1,6 @@
-import {Calculator} from 'lucide-react';
 import {Card} from '@astryxdesign/core/Card';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
-import {Collapsible} from '@astryxdesign/core/Collapsible';
-import {Icon} from '@astryxdesign/core/Icon';
+import {InfoTip} from '@astryxdesign/core/InfoTip';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Heading, Text} from '@astryxdesign/core/Text';
@@ -38,31 +36,27 @@ export function TaskPrompt() {
 }
 
 /**
- * One response, as a teacher reads it. Tool calls are collapsed behind a
- * plain-language line; the code is there for anyone who wants it, but nobody
- * has to read Python to judge the math.
+ * One response, as a teacher reads it. Tool calls show the original code and
+ * output under a plain title, with a help tip that explains them in
+ * non-technical terms.
  */
 export function ResponseView({response}: {response: ModelResponse}) {
   return (
     <VStack gap={5}>
       {response.toolCalls.map((call, i) => (
-        <Card key={i} variant="muted" padding={3}>
-          <Collapsible
-            defaultIsOpen={false}
-            trigger={
-              <HStack gap={2} vAlign="center">
-                <Icon icon={Calculator} size="sm" />
-                <Text weight="medium">{call.summary}</Text>
-              </HStack>
-            }>
-            <VStack gap={2}>
-              <CodeBlock code={call.code} language="python" title="What it ran" />
-              <Text type="supporting" color="secondary">
-                Result: {call.output}
-              </Text>
-            </VStack>
-          </Collapsible>
-        </Card>
+        <VStack key={i} gap={2}>
+          <HStack gap={1} vAlign="center">
+            <Heading level={3}>Tool call: Python</Heading>
+            <InfoTip
+              label="What is a tool call?"
+              content="The model ran a short computer program to help with the math. Below is the code it ran and the result it got back. You don't need to read the code: judge the math in its final answer."
+            />
+          </HStack>
+          <CodeBlock code={call.code} language="python" hasLanguageLabel={false} />
+          <Text type="supporting" color="secondary">
+            Output: {call.output}
+          </Text>
+        </VStack>
       ))}
 
       {response.steps.length > 0 && (

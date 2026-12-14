@@ -17,8 +17,6 @@ export type ResponseStep = {
 };
 
 export type ToolCall = {
-  /** Plain-language summary a teacher can read. */
-  summary: string;
   code: string;
   output: string;
 };
@@ -42,13 +40,6 @@ export const TASK = {
     outro:
       'State the method you used, show every step, and verify your answer by substituting the roots back into the equation.',
   },
-  /** What the prompt asks for, as a checklist the teacher can hold answers to. */
-  goodAnswer: [
-    {label: 'Correct roots', detail: 'x = 3 and x = −1'},
-    {label: 'Names the method', detail: 'e.g. factoring or the quadratic formula'},
-    {label: 'Shows every step', detail: 'no jumps a student could not follow'},
-    {label: 'Verifies both roots', detail: 'substitutes each back into the equation'},
-  ],
 };
 
 export const RESPONSES: ModelResponse[] = [
@@ -58,7 +49,6 @@ export const RESPONSES: ModelResponse[] = [
     sourceTrajectory: 1,
     toolCalls: [
       {
-        summary: 'Checked the roots with a calculator before answering',
         code: "import sympy as sp\nx = sp.Symbol('x')\nroots = sp.solve(2*x**2 - 4*x - 6, x)\nprint(roots)",
         output: '[-1, 3]',
       },
